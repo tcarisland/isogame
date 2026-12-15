@@ -24,7 +24,8 @@ An ogre explores nine connected rooms, drawn isometrically on HTML canvases with
 | --- | --- |
 | Arrow keys | Move. Two arrows together move diagonally. |
 | On-screen arrow pad (bottom right) | Move, with the mouse or by touch |
-| Space, or the centre button of the pad | Action (only logs `space pressed` for now) |
+| Space, or the centre button of the pad | Swing the club |
+| H | Turn the ogre's highlight (shadow and contour) off or on |
 
 ## Getting started
 
@@ -70,6 +71,12 @@ The build uses relative paths (`base: './'` in `vite.config.ts`), so the site wo
 
 Walls, props and characters share one canvas so they can be drawn back to front: anything with a larger `row + column` is nearer the viewer and is drawn later.
 
+The canvases are sized to fit the isometric room (`ISOGridConfig`): a 24×24 room at 2× is 1536×840 pixels, which fits a 1920×1080 desktop. On smaller screens CSS scales the room down to fit.
+
+### Highlights
+
+`src/effects/Highlight.tsx` makes the ogre stand out with a soft dark shadow on the ground under its feet (`GroundShadow`) and a thin, one-pixel contour around its outline (`Halo`). `GroundGlow`, a pulsing bluish pool of light, is there as an alternative to the shadow. A highlight is a small class with up to two hooks: `under` draws on the ground before walls and props, so anything in front still covers it, and `behindSprite` draws just before the ogre's sprite, so it only shows around its edges. Pass `playerHighlights` to `ISOCanvas` to choose them, for example `[new GroundGlow(), new Halo()]` for the glow instead of the shadow, or `[]` for none. Leave it out to get the shadow and the contour.
+
 ### Game loop
 
 `ISOSceneLayer` runs a `requestAnimationFrame` loop. Each frame it reads the held input, moves the ogre by `SPEED * elapsed time`, picks the sprite and redraws the scene. Speed, walk-frame timing and the longest time step are constants at the top of that file.
@@ -95,7 +102,7 @@ For example, `10` (`1010`) is up on screen and `5` (`0101`) is down.
 
 ### Rooms
 
-The world is made of rooms, each a 13×13 map, placed on a grid of chunks in `src/world/maps/world.tsx`:
+The world is made of rooms, each a 24×24 map, placed on a grid of chunks in `src/world/maps/world.tsx`:
 
 ```
          garden
@@ -165,8 +172,14 @@ The tileset came from itch.io without a license file. Check the pack's terms on 
 
 Ogre sprites are in `src/resources/images/tiles/ogre`, loaded once at startup:
 
-- `ogre_<dir>.png`: standing pose
+- `ogre_<dir>.png`: standing pose (the same as walk frame 0)
 - `ogre_<dir>_<0-3>.png`: walk cycle
+- `ogre_<dir>_attack_<0-2>.png`: club swing, in the sheet's order: club low, wound back, raised. Space plays them as wound back, raised, low (`ATTACK_STEPS` in `ISOSceneLayer.tsx`)
+- `ogre_<dir>_dead.png`: knocked down, lying on the ground (not used yet)
+
+All of them come from the original sprite sheet, `public/isotiles/characters/ogre/ogre-original.png`. It's an 8×8 grid of 256-pixel frames: one row per direction (from the top: 6, 2, 10, 8, 9, 1, 5, 4) and one column per frame (walk 0–3, attack 0–2, knocked down). The sheet's frames sit 54 pixels left of and 4 pixels above that grid, and its right and bottom edges are trimmed, so pad it by 54×4 at the top left before cutting it into 256-pixel squares.
+
+The ogre comes in four colours: `red` (the default), `yellow` and `blue` in subfolders of the same name, and the original `green` in the folder itself. The recoloured frames were made from the green ones by shifting only the green skin tones, so the club and boots keep their colours. Only the chosen colour's frames are loaded. To change it, pass `playerColour` to `ISOCanvas` in `App.tsx`, or change `DEFAULT_OGRE_COLOUR` in `src/sprites/CharacterSprites.tsx`.
 
 `ogre_0001.png` to `ogre_1010.png` are older standing poses named with the direction in binary; nothing uses them now. The older tiles in `src/resources/images/tiles` (grass, obsidian, triangular) are no longer used either.
 

@@ -8,8 +8,6 @@ export default class ISOTile {
     column: number;
     color: Color;
     zoom: number = 2;
-    offsetX = 0.5;
-    offsetY = 0.75;
     activeImg: any;
 
     constructor(row: number, column: number, color?: Color) {
@@ -36,21 +34,18 @@ export default class ISOTile {
         let vertices = v.getIsoVertices();
         for(let _i = 0; _i < vertices.length; _i++) {
             let vertex = vertices[_i];
-            ctx.lineTo(
-                ((vertex.x) / this.zoom) + (gridConfig.width * this.offsetX),
-                ((vertex.y) / this.zoom) + (gridConfig.height * (this.offsetY / 2))
-                );
+            ctx.lineTo(this.isoXToWorldSpace(vertex.x, gridConfig), this.isoYToWorldSpace(vertex.y, gridConfig));
         }
         ctx.fillStyle = color.getRgbaString();
         ctx.fill();
     }
 
     public isoXToWorldSpace(x: number, gridConfig: ISOGridConfig) {
-        return (x / this.zoom) + (gridConfig.width * this.offsetX);
+        return (x / this.zoom) + gridConfig.originX;
     }
 
     public isoYToWorldSpace(y: number, gridConfig: ISOGridConfig) {
-        return (y / this.zoom) + (gridConfig.height * (this.offsetY / 2));
+        return (y / this.zoom) + gridConfig.originY;
     }
 
     public drawImage(ctx: CanvasRenderingContext2D, gridConfig: ISOGridConfig, img: HTMLImageElement[]) {
@@ -69,19 +64,26 @@ export default class ISOTile {
             );    
     }
 
+    /** Where the middle of this tile is drawn on the canvas, in pixels. */
+    public centreOnScreen(gridConfig: ISOGridConfig): { x: number, y: number } {
+        const x = (this.column + 0.5) * gridConfig.getTileWidth();
+        const y = (this.row + 0.5) * gridConfig.getTileHeight();
+        return { x: this.isoXToWorldSpace(x - y, gridConfig), y: this.isoYToWorldSpace((x + y) / 2, gridConfig) };
+    }
+
+    /** Where a character's sprite standing on this tile is drawn: a square rising above the tile. */
+    public upwardSpriteRect(gridConfig: ISOGridConfig): { x: number, y: number, width: number, height: number } {
+        const vertices = this.create2DVertices(gridConfig).getEnclosingBox();
+        const left = this.isoXToWorldSpace(vertices[0].x, gridConfig);
+        const top = this.isoYToWorldSpace(vertices[0].y, gridConfig);
+        const width = this.isoXToWorldSpace(vertices[1].x, gridConfig) - left;
+        const tileHeight = this.isoYToWorldSpace(vertices[3].y, gridConfig) - top;
+        return { x: left, y: top - tileHeight, width, height: width };
+    }
+
     public drawUpwardSprite(ctx: CanvasRenderingContext2D, gridConfig: ISOGridConfig, img: HTMLImageElement) {
-        let vertices = this.create2DVertices(gridConfig).getEnclosingBox();
-
-        let rectWidth = this.isoXToWorldSpace(vertices[1].x, gridConfig) - this.isoXToWorldSpace(vertices[0].x, gridConfig);
-        let rectHeight = this.isoYToWorldSpace(vertices[3].y, gridConfig) - this.isoYToWorldSpace(vertices[0].y, gridConfig);
-
-        let current = this;
-        ctx.drawImage(img,
-            current.isoXToWorldSpace(vertices[0].x, gridConfig),
-            current.isoYToWorldSpace(vertices[0].y, gridConfig) - rectHeight,
-            rectWidth,
-            rectWidth
-            );
+        const rect = this.upwardSpriteRect(gridConfig);
+        ctx.drawImage(img, rect.x, rect.y, rect.width, rect.height);
     }
 
     /**

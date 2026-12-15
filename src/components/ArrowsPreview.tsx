@@ -78,6 +78,12 @@ class ArrowsPreview extends React.Component<ArrowsPreviewProps> {
         }
         return;
       }
+      if (e.key === "h" || e.key === "H") {
+        if (keyDown && !e.repeat) {
+          input.toggleHighlights();
+        }
+        return;
+      }
       const key = directions.find(keyPress => keyPress.code === e.keyCode);
       if (key) {
         e.preventDefault();

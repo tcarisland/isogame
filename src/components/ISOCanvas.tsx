@@ -2,9 +2,14 @@ import React from 'react';
 import ISOSceneLayer from './ISOSceneLayer';
 import World from '../world/World';
 import ISOBackgroundLayer from './ISOBackgroundLayer';
+import ISOGridConfig from '../model/ISOGridConfig';
+import { OgreColour } from '../sprites/CharacterSprites';
+import { Highlight } from '../effects/Highlight';
 
 export interface ISOCanvasProps {
     world: World,
+    playerColour?: OgreColour,
+    playerHighlights?: Highlight[],
     canvasRef: any,
     rows: number,
     columns: number,
@@ -14,23 +19,16 @@ export interface ISOCanvasProps {
 
 class ISOCanvas extends React.Component<ISOCanvasProps> {
 
-    getWorldWidth(): number {
-        return this.props.tileWidth * this.props.columns;        
-    }
-    getWorldHeight(): number {
-        return this.props.tileHeight * this.props.rows;
-    }
-    getCanvasHeight(): number {
-        return this.getWorldHeight();
-    }
     render() {
+        // Both canvases are sized to fit the isometric grid.
+        const grid = new ISOGridConfig(this.props.rows, this.props.columns, this.props.tileWidth, this.props.tileHeight);
         return(
             <div className={"isoCanvasWrapper"}>
                 <ISOBackgroundLayer
                     world= { this.props.world }
                     canvasRef= { React.createRef() }
-                    width=  { this.getWorldWidth() }
-                    height= { this.getCanvasHeight() }
+                    width=  { grid.width }
+                    height= { grid.height }
                     tileHeight= {this.props.tileHeight }
                     tileWidth= {this.props.tileWidth }
                     rows= { this.props.rows }
@@ -38,9 +36,11 @@ class ISOCanvas extends React.Component<ISOCanvasProps> {
                 </ISOBackgroundLayer>
                 <ISOSceneLayer
                     world= { this.props.world }
+                    playerColour= { this.props.playerColour }
+                    playerHighlights= { this.props.playerHighlights }
                     canvasRef= { React.createRef() }
-                    width=  { this.getWorldWidth() }
-                    height= { this.getCanvasHeight() }
+                    width=  { grid.width }
+                    height= { grid.height }
                     tileHeight= {this.props.tileHeight }
                     tileWidth= {this.props.tileWidth }
                     rows= { this.props.rows }

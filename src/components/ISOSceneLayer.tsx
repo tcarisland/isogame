@@ -3,30 +3,14 @@ import ISOTile from '../model/ISOTile';
 import ISOGridConfig from '../model/ISOGridConfig';
 import Color from '../interfaces/Color';
 import ISOLayerProps from '../props/ISOLayerProps';
-import { standingFrame, walkFrame } from '../sprites/CharacterSprites';
+import { DEFAULT_OGRE_COLOUR, attackFrame, loadOgreSprites, standingFrame, walkFrame } from '../sprites/CharacterSprites';
 import { directionDelta } from '../model/Direction';
 import input from '../input/InputState';
 import { moveWithCollision } from '../world/Collision';
 import { SPARKLE_TILES, THING_TOP, cellHash } from '../world/Tiles';
 import { isDrawable, loadTiles, tileImage } from '../world/TileImages';
 import GameMap, { Side } from '../world/GameMap';
-
-function loadImage(url: string): HTMLImageElement {
-    const img = new Image();
-    img.src = url;
-    return img;
-}
-
-function whenLoaded(img: HTMLImageElement): Promise<void> {
-    return new Promise<void>(resolve => { img.onload = img.onerror = () => resolve(); });
-}
-
-// Load every ogre frame once, keyed by file name, so drawing never waits on the network.
-const ogreSprites: Record<string, HTMLImageElement> = Object.fromEntries(
-    Object.entries(import.meta.glob<string>("../resources/images/tiles/ogre/*.png", { eager: true, import: "default" }))
-        .map(([path, url]) => [path.substring(path.lastIndexOf("/") + 1), loadImage(url)])
-);
-const ogreReady = Promise.all(Object.values(ogreSprites).map(whenLoaded));
+import { defaultHighlights } from '../effects/Highlight';
 
 // Player speed on normal ground, in tiles per second. Ground types can scale it (Tiles.tsx).
 const SPEED = 3;
@@ -35,6 +19,13 @@ const SPEED = 3;
 const ICE_GRIP = 1.5;
 // How long each walk-cycle frame is shown, in seconds.
 const WALK_FRAME_SECONDS = 0.12;
+// The club swing (Space): which attack frames to show, in order, and for how long each, in seconds.
+// Wind back, raise overhead, then smash down and hold the hit for a moment.
+const ATTACK_STEPS = [
+    { frame: 1, seconds: 0.08 },
+    { frame: 2, seconds: 0.1 },
+    { frame: 0, seconds: 0.18 },
+];
 // How long each frame of water sparkle is shown, in seconds.
 const SPARKLE_FRAME_SECONDS = 0.2;
 // One water cell in this many sparkles.
@@ -74,10 +65,14 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
         const width = this.props.width;
         const height = this.props.height;
         const ctx: CanvasRenderingContext2D | null = this.props.canvasRef.current.getContext("2d");
-        const gridConfig = new ISOGridConfig(this.props.rows, this.props.columns, width, height);
+        // Load the ogre's frames once, in its colour, so drawing never waits on the network.
+        const { sprites: ogreSprites, ready: ogreReady } = loadOgreSprites(this.props.playerColour ?? DEFAULT_OGRE_COLOUR);
+        const gridConfig = new ISOGridConfig(this.props.rows, this.props.columns, this.props.tileWidth, this.props.tileHeight);
 
+        const highlights = this.props.playerHighlights ?? defaultHighlights();
         let facing = 4;     // direction the ogre faces; starts facing down-left
         let walkTime = 0;   // seconds spent walking without stopping, drives the walk cycle
+        let attackTime: number | null = null; // seconds into the current swing; null when not swinging
         let velocity = { row: 0, column: 0 }; // tiles per second; only carries over between frames on ice
         let playerImg = ogreSprites[standingFrame(facing)];
         const start = map.start ?? { row: 0, column: 0 };
@@ -87,8 +82,14 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
             get column() { return playerTile.column; },
             draw(ctx) {
                 if (isDrawable(playerImg)) {
+                    ctx.save();
                     ctx.imageSmoothingEnabled = true; // the ogre is scaled down from 256 pixels
+                    if (input.highlightsOn) {
+                        const sprite = { img: playerImg, ...playerTile.upwardSpriteRect(gridConfig) };
+                        highlights.forEach(highlight => highlight.behindSprite?.(ctx, sprite, seconds));
+                    }
                     playerTile.drawUpwardSprite(ctx, gridConfig, playerImg);
+                    ctx.restore();
                 }
             },
         };
@@ -121,6 +122,7 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
             return sparkles;
         };
         let things = thingsOf(map);
+        let seconds = 0; // time of the frame being drawn, for animated highlights
         let sparkles = sparklesOf(map);
         const stopListening = world.onRoomChange(room => {
             map = room.map;
@@ -133,12 +135,13 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
 
         // Advance the game by dt seconds, using what the player is pressing right now.
         const update = function(dt: number) {
-            if (input.takeAction()) {
-                console.log("space pressed");
+            // Space starts a swing, unless one is already going or the room is fading out.
+            if (input.takeAction() && attackTime === null && fade?.phase !== "out") {
+                attackTime = 0;
             }
             const dir = input.direction;
-            if (dir) {
-                facing = dir;
+            if (dir && attackTime === null) {
+                facing = dir; // a swing keeps facing where it started
             }
 
             if (fade) {
@@ -160,6 +163,19 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
                 walkTime = dir ? walkTime + dt : 0;
                 playerImg = ogreSprites[dir ? walkFrame(facing, Math.floor(walkTime / WALK_FRAME_SECONDS)) : standingFrame(facing)] ?? playerImg;
                 return;
+            }
+            if (attackTime !== null) {
+                // Swinging: stand still and show the step of the swing we're in.
+                attackTime += dt;
+                let elapsed = 0;
+                const step = ATTACK_STEPS.find(step => (elapsed += step.seconds) > attackTime!);
+                if (step) {
+                    velocity = { row: 0, column: 0 };
+                    walkTime = 0;
+                    playerImg = ogreSprites[attackFrame(facing, step.frame)] ?? playerImg;
+                    return;
+                }
+                attackTime = null; // the swing is over: walk or stand as usual
             }
             const ground = map.groundAt(playerTile.row + 0.5, playerTile.column + 0.5);
             const speed = SPEED * (ground?.speed ?? 1);
@@ -222,6 +238,11 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
                     sparkle.tile.drawTileSprite(ctx, gridConfig, img, sparkle.surfaceTop);
                 }
             });
+            seconds = time / 1000;
+            if (input.highlightsOn) {
+                const feet = playerTile.centreOnScreen(gridConfig);
+                highlights.forEach(highlight => highlight.under?.(ctx, feet, seconds));
+            }
             [...things, player].sort(depthOrder).forEach(object => object.draw(ctx));
             if (fade) {
                 // This canvas lies over the ground canvas, so covering it covers the whole room.

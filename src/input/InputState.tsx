@@ -8,6 +8,8 @@ class InputState {
     private keyboardDirection = 0;
     private pointerDirection = 0;
     private actionPressed = false;
+    /** Whether the player's highlight (shadow and contour) is shown. H toggles it. */
+    highlightsOn = true;
 
     setKeyboardDirection(dir: number) {
         this.keyboardDirection = dir;
@@ -25,6 +27,10 @@ class InputState {
     /** Space, or the centre button. Stays set until the game loop takes it. */
     pressAction() {
         this.actionPressed = true;
+    }
+
+    toggleHighlights() {
+        this.highlightsOn = !this.highlightsOn;
     }
 
     takeAction(): boolean {

@@ -17,7 +17,7 @@ class ISOBackgroundLayer extends React.Component<ISOLayerProps> {
         const width = this.props.width;
         const height = this.props.height;
         const ctx: CanvasRenderingContext2D | null = this.props.canvasRef.current.getContext("2d");
-        const gridConfig = new ISOGridConfig(this.props.rows, this.props.columns, width, height);
+        const gridConfig = new ISOGridConfig(this.props.rows, this.props.columns, this.props.tileWidth, this.props.tileHeight);
         let tilesLoaded = false;
 
         const draw = function(map: GameMap) {

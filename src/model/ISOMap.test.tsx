@@ -1,4 +1,4 @@
-import { canStandAt, isWall } from './ISOMap';
+import { canStandAt, isWall, moveWithCollision } from './ISOMap';
 
 const map = [
     [ 1, 1, 1 ],
@@ -32,4 +32,34 @@ test('blocks leaving the map through an opening', () => {
 
 test('the starting tile of the real map is free', () => {
     expect(canStandAt(1, 0)).toBe(true);
+});
+
+describe('moveWithCollision', () => {
+    const corridor = [
+        [ 0, 0, 0 ],
+        [ 1, 0, 1 ],
+        [ 1, 0, 1 ],
+    ];
+
+    test('moves freely on open floor', () => {
+        expect(moveWithCollision(0, 1, 0, 0.1, corridor)).toEqual({ row: 0, column: 1.1 });
+    });
+
+    test('stops at a wall', () => {
+        expect(moveWithCollision(0, 0, 0.3, 0, corridor)).toEqual({ row: 0, column: 0 });
+    });
+
+    test('slides along a wall when moving diagonally', () => {
+        expect(moveWithCollision(0, 0, 0.3, 0.1, corridor)).toEqual({ row: 0, column: 0.1 });
+    });
+
+    test('eases into a corridor when slightly off-centre', () => {
+        const moved = moveWithCollision(0, 1.4, 0.3, 0, corridor);
+        expect(moved.row).toBe(0);
+        expect(moved.column).toBeCloseTo(1.1);
+    });
+
+    test('does not ease towards a gap that is not there', () => {
+        expect(moveWithCollision(0, 0.4, 0.3, 0, corridor)).toEqual({ row: 0, column: 0.4 });
+    });
 });

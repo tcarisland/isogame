@@ -2,7 +2,7 @@ import React from 'react';
 import ArrowKeyButton from './ArrowKeyButton';
 import ArrowKeyPress from '../interfaces/ArrowKeyPress';
 import ArrowKeyProps from '../interfaces/ArrowKeyProps';
-import KeyPressEventQueue from '../events/KeyPressEventQueue';
+import input from '../input/InputState';
 import ArrowKeyButtons from '../resources/ArrowKeyButtons.json';
 import KeyPressType from '../enums/KeyPressType';
 
@@ -44,47 +44,65 @@ const allDirections = [N, W, S, E, NW, NE, SW, SE];
 
 class ArrowsPreview extends React.Component<ArrowsPreviewProps> {
   private keyListener?: (e: KeyboardEvent) => void;
+  private blurListener?: () => void;
 
   componentDidMount() {
-    const keyListener = function(e: KeyboardEvent) {
-
-      function handleKeyboardEvent(keyPress: ArrowKeyPress, keyDown: boolean) {
-        let keyButton = document.getElementById(keyPress.id);
-        let color = keyDown ? "red" : "black";
-        if (keyButton != null) {
-          keyButton.style.color = color;
-        }
-        if (keyDown) {
-          KeyPressEventQueue.getInstance().pushKeyPressEvent(keyPress);
-        }
+    function highlight(keyPress: ArrowKeyPress, on: boolean) {
+      let keyButton = document.getElementById(keyPress.id);
+      if (keyButton != null) {
+        keyButton.style.color = on ? "red" : "black";
       }
+    }
 
+    // Combine the held arrow keys into one of the 8 directions (two keys give a diagonal),
+    // light up its button, and hand it to the game loop.
+    function updateDirection() {
+      let naturalDirection = 0b0000;
+      directions.forEach(keyPress => {
+        if (keyPress.active) {
+          naturalDirection |= keyPress.ndir;
+        }
+      });
+      const held = allDirections.find(element => element.ndir === naturalDirection);
+      allDirections.forEach(element => highlight(element, element === held));
+      input.setKeyboardDirection(held ? held.dir : 0);
+    }
+
+    const keyListener = function(e: KeyboardEvent) {
+      const keyDown = e.type === "keydown";
       if (SPACE.code === e.keyCode) {
-        handleKeyboardEvent(SPACE, (e.type === "keydown"));
-        KeyPressEventQueue.getInstance().pushKeyPressEvent(SPACE);
-      } else {
-        let naturalDirection = 0b0000;
-        directions.forEach(keyPress => {
-          if (keyPress.code === e.keyCode) {
-            keyPress.active = (e.type === "keydown");
-          }
-          if (keyPress.active) {
-            naturalDirection |= keyPress.ndir;
-          }
-        });
-        allDirections.forEach(element => {
-          handleKeyboardEvent(element, element.ndir === naturalDirection);
-        });
+        e.preventDefault(); // don't scroll the page
+        highlight(SPACE, keyDown);
+        if (keyDown && !e.repeat) {
+          input.pressAction();
+        }
+        return;
+      }
+      const key = directions.find(keyPress => keyPress.code === e.keyCode);
+      if (key) {
+        e.preventDefault();
+        key.active = keyDown;
+        updateDirection();
       }
     };
+    // Keys released while the window is in the background never send keyup: let go of everything.
+    const blurListener = function() {
+      directions.forEach(keyPress => { keyPress.active = false; });
+      updateDirection();
+    };
     this.keyListener = keyListener;
+    this.blurListener = blurListener;
     document.addEventListener("keydown", keyListener, false);
     document.addEventListener("keyup", keyListener, false);
+    window.addEventListener("blur", blurListener, false);
   }
   componentWillUnmount() {
     if (this.keyListener) {
       document.removeEventListener("keydown", this.keyListener, false);
       document.removeEventListener("keyup", this.keyListener, false);
+    }
+    if (this.blurListener) {
+      window.removeEventListener("blur", this.blurListener, false);
     }
   }
   render() {

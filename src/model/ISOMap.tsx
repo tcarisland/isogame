@@ -46,3 +46,45 @@ export function canStandAt(row: number, column: number, map: number[][] = walls,
     }
     return true;
 }
+
+// Step value towards the nearest whole number by at most maxStep.
+function towardsCentre(value: number, maxStep: number): number {
+    const offset = Math.round(value) - value;
+    return value + Math.sign(offset) * Math.min(maxStep, Math.abs(offset));
+}
+
+/**
+ * Where a character at (row, column) ends up when it tries to move by (dRow, dColumn):
+ * - the full move if it's free;
+ * - otherwise along just one axis, so it slides along walls instead of sticking;
+ * - otherwise, when it's slightly off-centre in front of a one-tile gap, a step towards
+ *   the gap's centre line, so it slides into corridors instead of catching on corners.
+ */
+export function moveWithCollision(
+    row: number, column: number, dRow: number, dColumn: number, map: number[][] = walls
+): { row: number, column: number } {
+    if (canStandAt(row + dRow, column + dColumn, map)) {
+        return { row: row + dRow, column: column + dColumn };
+    }
+    if (dRow !== 0 && dColumn !== 0) {
+        if (canStandAt(row + dRow, column, map)) {
+            return { row: row + dRow, column };
+        }
+        if (canStandAt(row, column + dColumn, map)) {
+            return { row, column: column + dColumn };
+        }
+    }
+    if (dRow !== 0) {
+        const nudged = towardsCentre(column, Math.abs(dRow));
+        if (nudged !== column && canStandAt(row + dRow, Math.round(column), map) && canStandAt(row, nudged, map)) {
+            return { row, column: nudged };
+        }
+    }
+    if (dColumn !== 0) {
+        const nudged = towardsCentre(row, Math.abs(dColumn));
+        if (nudged !== row && canStandAt(Math.round(row), column + dColumn, map) && canStandAt(nudged, column, map)) {
+            return { row: nudged, column };
+        }
+    }
+    return { row, column };
+}

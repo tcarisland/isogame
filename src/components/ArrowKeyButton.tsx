@@ -1,8 +1,6 @@
 import React, { RefObject } from 'react';
 import ArrowKeyProps from '../interfaces/ArrowKeyProps';
-import KeyPressEventQueue from '../events/KeyPressEventQueue'
-import ArrowKeyPress from '../interfaces/ArrowKeyPress';
-import KeyPressType from '../enums/KeyPressType';
+import input from '../input/InputState';
 
 interface ArrowKeyButtonState {
   arrowColor: string
@@ -21,34 +19,22 @@ class ArrowsKeyButton extends React.Component<ArrowKeyProps, ArrowKeyButtonState
     this.arrowDivRef = React.createRef();
   }
   mouseDown() {
-    if(this !== undefined) {
-      KeyPressEventQueue.getInstance().stopRepeatingKeyPressEvents();
-      let arrowKeyPress: ArrowKeyPress;
-      arrowKeyPress = {
-        type: KeyPressType.ARROW,
-        code: this.props.code,
-        dir: this.props.dir !== undefined ? this.props.dir : 0,
-        ndir: 0,
-        active: true,
-        id: this.props.keyId
-      };
-      this.setState({
-        arrowColor: ArrowsKeyButton.activeColor,
-      });
-      KeyPressEventQueue.getInstance().pushRepeatingKeyPressEvent(arrowKeyPress, 100);
+    // Arrow buttons hold a direction while pressed; the centre button has none and is the action button.
+    if (this.props.dir) {
+      input.setPointerDirection(this.props.dir);
+    } else {
+      input.pressAction();
     }
+    this.setState({ arrowColor: ArrowsKeyButton.activeColor });
   }
   mouseUp() {
-    if(this !== undefined) {
-      this.setState({
-        arrowColor: ""
-      });
+    if (this.props.dir) {
+      input.setPointerDirection(0);
     }
-    KeyPressEventQueue.getInstance().stopRepeatingKeyPressEvents();
+    this.setState({ arrowColor: "" });
   }
   mouseLeave() {
-    KeyPressEventQueue.getInstance().stopRepeatingKeyPressEvents();
-    this.setState({arrowColor: ""});
+    this.mouseUp();
   }
 render() {
     return (<div

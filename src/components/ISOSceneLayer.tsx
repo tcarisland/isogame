@@ -1,15 +1,12 @@
 import React from 'react';
-import KeyPressEventQueue from '../events/KeyPressEventQueue';
 import ISOTile from '../model/ISOTile';
 import ISOGridConfig from '../model/ISOGridConfig';
-import ISOCanvas from './ISOCanvas';
-import KeyPressType from '../enums/KeyPressType';
-import ArrowKeyPress from '../interfaces/ArrowKeyPress';
 import Color from '../interfaces/Color';
 import ISOLayerProps from '../props/ISOLayerProps';
-import CharacterSprites from '../sprites/CharacterSprites';
-import EventQueueListener from '../interfaces/EventQueueListener';
-import { canStandAt, walls } from '../model/ISOMap';
+import { standingFrame, walkFrame } from '../sprites/CharacterSprites';
+import { moveWithCollision, walls } from '../model/ISOMap';
+import { directionDelta } from '../model/Direction';
+import input from '../input/InputState';
 import wallUrl from '../resources/images/tiles/grass0006.png';
 
 function loadImage(url: string): HTMLImageElement {
@@ -30,6 +27,14 @@ const ogreSprites: Record<string, HTMLImageElement> = Object.fromEntries(
 const wallSprite = loadImage(wallUrl);
 const spritesReady = Promise.all([wallSprite, ...Object.values(ogreSprites)].map(whenLoaded));
 
+// Player speed, in tiles per second.
+const SPEED = 3;
+// How long each walk-cycle frame is shown, in seconds.
+const WALK_FRAME_SECONDS = 0.12;
+// Longest time step the loop simulates at once, in seconds. After a stall (or a background tab)
+// the game picks up where it was instead of jumping ahead, and can't skip through walls.
+const MAX_STEP_SECONDS = 0.05;
+
 // Something that stands on the map and is drawn as an upward sprite.
 interface SceneObject {
     tile: ISOTile;
@@ -47,17 +52,18 @@ function depthOrder(a: SceneObject, b: SceneObject): number {
  * With separate canvases, whichever canvas is on top always covers the other.
  */
 class ISOSceneLayer extends React.Component<ISOLayerProps> {
-    private queueListener?: EventQueueListener;
+    // One per mount, so a loop left over from an earlier mount knows to stop.
+    private running?: { stopped: boolean, frameId: number };
 
     componentDidMount() {
         let width = this.props.width;
         let height = this.props.height;
         let ctx = this.props.canvasRef.current.getContext("2d");
-        let rows = this.props.rows;
-        let columns = this.props.columns;
-        let gridConfig = new ISOGridConfig(rows, columns, width, height);
+        let gridConfig = new ISOGridConfig(this.props.rows, this.props.columns, width, height);
 
-        let player: SceneObject = { tile: new ISOTile(1, 0, Color.WHITE), img: ogreSprites["ogre_0100.png"] };
+        let facing = 4;     // direction the ogre faces; starts facing down-left
+        let walkTime = 0;   // seconds spent walking without stopping, drives the walk cycle
+        let player: SceneObject = { tile: new ISOTile(1, 0, Color.WHITE), img: ogreSprites[standingFrame(facing)] };
         let wallObjects: SceneObject[] = [];
         walls.forEach((cells, row) => cells.forEach((cell, column) => {
             if (cell) {
@@ -65,52 +71,66 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
             }
         }));
 
-        // Clear and redraw everything in the same task: the browser never paints a half-drawn frame.
-        const redraw = function() {
+        // Advance the game by dt seconds, using what the player is pressing right now.
+        const update = function(dt: number) {
+            if (input.takeAction()) {
+                console.log("space pressed");
+            }
+            const dir = input.direction;
+            let moved = false;
+            if (dir) {
+                facing = dir;
+                const { dRow, dColumn } = directionDelta(dir);
+                // Same speed in every direction: on-screen straight moves change both row and column.
+                const step = SPEED * dt / Math.hypot(dRow, dColumn);
+                const tile = player.tile;
+                const next = moveWithCollision(tile.row, tile.column, dRow * step, dColumn * step);
+                moved = next.row !== tile.row || next.column !== tile.column;
+                tile.row = next.row;
+                tile.column = next.column;
+            }
+            if (moved) {
+                walkTime += dt;
+                player.img = ogreSprites[walkFrame(facing, Math.floor(walkTime / WALK_FRAME_SECONDS))] ?? player.img;
+            } else {
+                walkTime = 0;
+                player.img = ogreSprites[standingFrame(facing)] ?? player.img;
+            }
+        };
+
+        // Clear and redraw everything back to front, all within one frame.
+        const draw = function() {
             ctx.clearRect(0, 0, width, height);
             [...wallObjects, player].sort(depthOrder).forEach(object => {
                 if (object.img.complete && object.img.naturalWidth > 0) {
                     object.tile.drawUpwardSprite(ctx, gridConfig, object.img);
                 }
             });
-        }
-        spritesReady.then(redraw);
-
-        this.queueListener = {
-            source: this,
-            run: function(keyPress: ArrowKeyPress) {
-                switch(keyPress.type) {
-                    case KeyPressType.ARROW:
-                        let active = player.tile;
-                        let direction = ISOCanvas.zeroPad(parseInt(keyPress.dir.toString(2)), 4);
-                        let dX = (-1 * parseInt(direction.substring(0, 1)) + parseInt(direction.substring(1, 2)));
-                        let dY = (-1 * parseInt(direction.substring(2, 3)) + parseInt(direction.substring(3, 4)));
-                        let rY = active.row + dX * ISOCanvas.VELOCITY;
-                        let rX = active.column + dY * ISOCanvas.VELOCITY;
-                        player.img = ogreSprites[CharacterSprites.getInstance().getNext(keyPress.dir)] ?? player.img;
-                        // Move if the new spot is free. If a diagonal move is blocked, slide along the wall
-                        // on whichever axis is still free. Map edges count as walls.
-                        if (canStandAt(rY, rX)) {
-                            active.row = rY;
-                            active.column = rX;
-                        } else if (rY !== active.row && canStandAt(rY, active.column)) {
-                            active.row = rY;
-                        } else if (rX !== active.column && canStandAt(active.row, rX)) {
-                            active.column = rX;
-                        }
-                        redraw();
-                        break;
-                    case KeyPressType.SPACE:
-                        console.log("space pressed")
-                        break;
-                  }
-            }
         };
-        KeyPressEventQueue.getInstance().addEventListener(this.queueListener);
+
+        const running = { stopped: false, frameId: 0 };
+        this.running = running;
+        let last: number | undefined;
+        const frame = function(now: number) {
+            if (running.stopped) {
+                return;
+            }
+            const dt = last === undefined ? 0 : Math.min((now - last) / 1000, MAX_STEP_SECONDS);
+            last = now;
+            update(dt);
+            draw();
+            running.frameId = requestAnimationFrame(frame);
+        };
+        spritesReady.then(() => {
+            if (!running.stopped) {
+                running.frameId = requestAnimationFrame(frame);
+            }
+        });
     }
     componentWillUnmount() {
-        if (this.queueListener) {
-            KeyPressEventQueue.getInstance().removeEventListener(this.queueListener);
+        if (this.running) {
+            this.running.stopped = true;
+            cancelAnimationFrame(this.running.frameId);
         }
     }
     render() {

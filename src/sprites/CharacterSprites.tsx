@@ -1,22 +1,11 @@
-class CharacterSprites {
+// Sprite file names for a character facing a direction (see model/Direction).
 
-    current: number;
-    frames: number;
-    static handle: CharacterSprites = new CharacterSprites();
+export const WALK_FRAMES = 4;
 
-    private constructor() {
-        this.current = 0;
-        this.frames = 4;
-    }
-
-    public static getInstance() {
-        return this.handle;
-    }
-
-    getNext(dir: number): string {
-        this.current = (this.current + 1) % this.frames;
-        return "ogre_" + dir + "_" + this.current + ".png";
-    }
+export function walkFrame(dir: number, frame: number): string {
+    return "ogre_" + dir + "_" + (frame % WALK_FRAMES) + ".png";
 }
 
-export default CharacterSprites;
+export function standingFrame(dir: number): string {
+    return "ogre_" + dir + ".png";
+}

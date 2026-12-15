@@ -4,10 +4,11 @@ import ISOGridConfig from '../model/ISOGridConfig';
 import Color from '../interfaces/Color';
 import ISOLayerProps from '../props/ISOLayerProps';
 import { standingFrame, walkFrame } from '../sprites/CharacterSprites';
-import { moveWithCollision, walls } from '../model/ISOMap';
 import { directionDelta } from '../model/Direction';
 import input from '../input/InputState';
-import wallUrl from '../resources/images/tiles/grass0006.png';
+import { moveWithCollision } from '../world/Collision';
+import { SPARKLE_TILES, THING_TOP, cellHash } from '../world/Tiles';
+import { isDrawable, loadTiles, tileImage } from '../world/TileImages';
 
 function loadImage(url: string): HTMLImageElement {
     const img = new Image();
@@ -24,50 +25,88 @@ const ogreSprites: Record<string, HTMLImageElement> = Object.fromEntries(
     Object.entries(import.meta.glob<string>("../resources/images/tiles/ogre/*.png", { eager: true, import: "default" }))
         .map(([path, url]) => [path.substring(path.lastIndexOf("/") + 1), loadImage(url)])
 );
-const wallSprite = loadImage(wallUrl);
-const spritesReady = Promise.all([wallSprite, ...Object.values(ogreSprites)].map(whenLoaded));
+const ogreReady = Promise.all(Object.values(ogreSprites).map(whenLoaded));
 
-// Player speed, in tiles per second.
+// Player speed on normal ground, in tiles per second. Ground types can scale it (Tiles.tsx).
 const SPEED = 3;
+// On slippery ground, how quickly the ogre's velocity turns towards where it's steered:
+// the fraction of the difference made up per second. Lower is more slippery.
+const ICE_GRIP = 1.5;
 // How long each walk-cycle frame is shown, in seconds.
 const WALK_FRAME_SECONDS = 0.12;
+// How long each frame of water sparkle is shown, in seconds.
+const SPARKLE_FRAME_SECONDS = 0.2;
+// One water cell in this many sparkles.
+const SPARKLE_EVERY = 3;
 // Longest time step the loop simulates at once, in seconds. After a stall (or a background tab)
 // the game picks up where it was instead of jumping ahead, and can't skip through walls.
 const MAX_STEP_SECONDS = 0.05;
 
-// Something that stands on the map and is drawn as an upward sprite.
+// Something that stands on the map: drawn in depth order with everything else.
 interface SceneObject {
-    tile: ISOTile;
-    img: HTMLImageElement;
+    row: number;
+    column: number;
+    draw(ctx: CanvasRenderingContext2D): void;
 }
 
-// Isometric draw order: tiles further down-screen (larger row + column) are nearer the viewer,
+// Isometric draw order: things further down-screen (larger row + column) are nearer the viewer,
 // so they are drawn later, on top. Ties are broken by row.
 function depthOrder(a: SceneObject, b: SceneObject): number {
-    return (a.tile.row + a.tile.column) - (b.tile.row + b.tile.column) || a.tile.row - b.tile.row;
+    return (a.row + a.column) - (b.row + b.column) || a.row - b.row;
 }
 
 /**
- * Walls and characters on one canvas, so they can be drawn back to front.
- * With separate canvases, whichever canvas is on top always covers the other.
+ * Everything that stands on the ground: walls, props and characters, on one canvas so they can
+ * be drawn back to front. The ground itself is on ISOBackgroundLayer, underneath.
  */
 class ISOSceneLayer extends React.Component<ISOLayerProps> {
     // One per mount, so a loop left over from an earlier mount knows to stop.
     private running?: { stopped: boolean, frameId: number };
 
     componentDidMount() {
-        let width = this.props.width;
-        let height = this.props.height;
-        let ctx = this.props.canvasRef.current.getContext("2d");
-        let gridConfig = new ISOGridConfig(this.props.rows, this.props.columns, width, height);
+        const map = this.props.map;
+        const width = this.props.width;
+        const height = this.props.height;
+        const ctx: CanvasRenderingContext2D | null = this.props.canvasRef.current.getContext("2d");
+        const gridConfig = new ISOGridConfig(this.props.rows, this.props.columns, width, height);
 
         let facing = 4;     // direction the ogre faces; starts facing down-left
         let walkTime = 0;   // seconds spent walking without stopping, drives the walk cycle
-        let player: SceneObject = { tile: new ISOTile(1, 0, Color.WHITE), img: ogreSprites[standingFrame(facing)] };
-        let wallObjects: SceneObject[] = [];
-        walls.forEach((cells, row) => cells.forEach((cell, column) => {
-            if (cell) {
-                wallObjects.push({ tile: new ISOTile(row, column, Color.WHITE), img: wallSprite });
+        let velocity = { row: 0, column: 0 }; // tiles per second; only carries over between frames on ice
+        let playerImg = ogreSprites[standingFrame(facing)];
+        const playerTile = new ISOTile(map.start.row, map.start.column, Color.WHITE);
+        const player: SceneObject = {
+            get row() { return playerTile.row; },
+            get column() { return playerTile.column; },
+            draw(ctx) {
+                if (isDrawable(playerImg)) {
+                    ctx.imageSmoothingEnabled = true; // the ogre is scaled down from 256 pixels
+                    playerTile.drawUpwardSprite(ctx, gridConfig, playerImg);
+                }
+            },
+        };
+
+        const things: SceneObject[] = map.allThings().map(thing => {
+            const tile = new ISOTile(thing.row, thing.column, Color.WHITE);
+            const img = tileImage(thing.tile);
+            return {
+                row: thing.row,
+                column: thing.column,
+                draw(ctx) {
+                    if (isDrawable(img)) {
+                        ctx.imageSmoothingEnabled = false; // crisp pixel art
+                        tile.drawTileSprite(ctx, gridConfig, img, THING_TOP);
+                    }
+                },
+            };
+        });
+
+        // Water cells that sparkle, each starting at its own point in the animation.
+        const sparkles: { tile: ISOTile, phase: number, surfaceTop: number }[] = [];
+        map.ground.forEach((cells, row) => cells.forEach((cell, column) => {
+            const hash = cellHash(row, column);
+            if (cell.type.water && hash % SPARKLE_EVERY === 0) {
+                sparkles.push({ tile: new ISOTile(row, column), phase: hash % SPARKLE_TILES.length, surfaceTop: cell.type.surfaceTop });
             }
         }));
 
@@ -77,35 +116,65 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
                 console.log("space pressed");
             }
             const dir = input.direction;
-            let moved = false;
             if (dir) {
                 facing = dir;
-                const { dRow, dColumn } = directionDelta(dir);
-                // Same speed in every direction: on-screen straight moves change both row and column.
-                const step = SPEED * dt / Math.hypot(dRow, dColumn);
-                const tile = player.tile;
-                const next = moveWithCollision(tile.row, tile.column, dRow * step, dColumn * step);
-                moved = next.row !== tile.row || next.column !== tile.column;
-                tile.row = next.row;
-                tile.column = next.column;
             }
-            if (moved) {
+            const ground = map.groundAt(playerTile.row + 0.5, playerTile.column + 0.5);
+            const speed = SPEED * (ground?.speed ?? 1);
+
+            // Where the player is steering, at full speed for this ground.
+            let target = { row: 0, column: 0 };
+            if (dir) {
+                const { dRow, dColumn } = directionDelta(dir);
+                const length = Math.hypot(dRow, dColumn);
+                target = { row: dRow / length * speed, column: dColumn / length * speed };
+            }
+            if (ground?.slippery) {
+                const grip = Math.min(1, ICE_GRIP * dt);
+                velocity = {
+                    row: velocity.row + (target.row - velocity.row) * grip,
+                    column: velocity.column + (target.column - velocity.column) * grip,
+                };
+            } else {
+                velocity = target;
+            }
+
+            const next = moveWithCollision(map, playerTile.row, playerTile.column, velocity.row * dt, velocity.column * dt);
+            const movedRow = next.row - playerTile.row;
+            const movedColumn = next.column - playerTile.column;
+            playerTile.row = next.row;
+            playerTile.column = next.column;
+            // Bumping into something takes the momentum out of a slide.
+            if (dt > 0) {
+                velocity = { row: movedRow / dt, column: movedColumn / dt };
+            }
+
+            const moved = Math.hypot(movedRow, movedColumn) > 1e-6;
+            if (dir && moved) {
                 walkTime += dt;
-                player.img = ogreSprites[walkFrame(facing, Math.floor(walkTime / WALK_FRAME_SECONDS))] ?? player.img;
+                playerImg = ogreSprites[walkFrame(facing, Math.floor(walkTime / WALK_FRAME_SECONDS))] ?? playerImg;
             } else {
                 walkTime = 0;
-                player.img = ogreSprites[standingFrame(facing)] ?? player.img;
+                playerImg = ogreSprites[standingFrame(facing)] ?? playerImg;
             }
         };
 
         // Clear and redraw everything back to front, all within one frame.
-        const draw = function() {
+        const draw = function(time: number) {
+            if (!ctx) {
+                return;
+            }
             ctx.clearRect(0, 0, width, height);
-            [...wallObjects, player].sort(depthOrder).forEach(object => {
-                if (object.img.complete && object.img.naturalWidth > 0) {
-                    object.tile.drawUpwardSprite(ctx, gridConfig, object.img);
+            // Sparkles lie flat on the water, under anything standing there.
+            ctx.imageSmoothingEnabled = false;
+            sparkles.forEach(sparkle => {
+                const frame = (Math.floor(time / 1000 / SPARKLE_FRAME_SECONDS) + sparkle.phase) % SPARKLE_TILES.length;
+                const img = tileImage(SPARKLE_TILES[frame]);
+                if (isDrawable(img)) {
+                    sparkle.tile.drawTileSprite(ctx, gridConfig, img, sparkle.surfaceTop);
                 }
             });
+            [...things, player].sort(depthOrder).forEach(object => object.draw(ctx));
         };
 
         const running = { stopped: false, frameId: 0 };
@@ -118,10 +187,10 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
             const dt = last === undefined ? 0 : Math.min((now - last) / 1000, MAX_STEP_SECONDS);
             last = now;
             update(dt);
-            draw();
+            draw(now);
             running.frameId = requestAnimationFrame(frame);
         };
-        spritesReady.then(() => {
+        Promise.all([ogreReady, loadTiles([...map.tilesUsed(), ...SPARKLE_TILES])]).then(() => {
             if (!running.stopped) {
                 running.frameId = requestAnimationFrame(frame);
             }

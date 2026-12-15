@@ -1,6 +1,7 @@
 import ISOGridConfig from "../model/ISOGridConfig";
 import Color from "../interfaces/Color";
 import ISOTileVertices from "./ISOTileVertices";
+import { TILE_SIZE } from "../world/Tiles";
 
 export default class ISOTile {
     row: number;
@@ -81,6 +82,19 @@ export default class ISOTile {
             rectWidth,
             rectWidth
             );
+    }
+
+    /**
+     * Draws a tileset tile (see world/Tiles) on this cell, scaled so its 32-pixel diamond matches
+     * the cell. sourceTop is the y, in the tile image, that lands on the top corner of the cell.
+     */
+    public drawTileSprite(ctx: CanvasRenderingContext2D, gridConfig: ISOGridConfig, img: HTMLImageElement, sourceTop: number) {
+        let vertices = this.create2DVertices(gridConfig).getEnclosingBox();
+        let left = this.isoXToWorldSpace(vertices[0].x, gridConfig);
+        let top = this.isoYToWorldSpace(vertices[0].y, gridConfig);
+        let width = this.isoXToWorldSpace(vertices[1].x, gridConfig) - left;
+        let scale = width / TILE_SIZE;
+        ctx.drawImage(img, left, top - sourceTop * scale, width, width);
     }
 
     public renderEnclosingBox(ctx: CanvasRenderingContext2D, gridConfig: ISOGridConfig) {

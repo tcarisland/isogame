@@ -2,21 +2,24 @@ import React, { createRef } from 'react';
 import './App.css';
 import ISOCanvas from './components/ISOCanvas';
 import ArrowsPreview from './components/ArrowsPreview';
+import GameMap from './world/GameMap';
+import meadow from './world/maps/meadow';
 
-const width = 65;
+// 64 = twice the tileset's 32-pixel tiles, so the pixel art scales evenly and stays sharp.
+const width = 64;
 const height = width;
-const rows = 11;
-const cols = rows;
+const map = new GameMap(meadow);
 
 function App() {
   return (
     <div className="App">
       <header className="App-header">
         <ISOCanvas
+          map={map}
           tileWidth={width}
           tileHeight={height}
-          rows={rows}
-          columns={cols}
+          rows={map.rows}
+          columns={map.columns}
           canvasRef={createRef()}/>
         <ArrowsPreview side={130}/>
       </header>

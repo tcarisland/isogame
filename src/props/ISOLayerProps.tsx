@@ -1,4 +1,7 @@
+import GameMap from '../world/GameMap';
+
 interface ISOLayerProps {
+    map: GameMap;
     canvasRef: any;
     width: number;
     height: number;

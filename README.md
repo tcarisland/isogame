@@ -9,11 +9,14 @@ Currently the app is deployed here for demonstration and testing: https://tcaris
 
 ## What it does
 
-An ogre walks around an 11×11 isometric map with walls, drawn on HTML canvases with TypeScript and React.
+An ogre walks around a 13×13 isometric meadow, drawn on HTML canvases with TypeScript and React: a hedge border, a dirt path, a pond, a frozen pond, a mud patch and a small stone ruin.
 
 - Smooth movement in 8 directions with a walk animation, and a standing pose when idle
-- Collision with walls and the map edge; the ogre slides along walls and eases into one-tile corridors
-- Walls and characters are depth-sorted, so the ogre appears in front of or behind walls correctly
+- Collision with walls, deep water and the map edge; the ogre slides along walls and eases into one-tile corridors
+- Rocks, logs and stumps are round obstacles that the ogre glides around; flowers and small bushes can be walked through
+- Shallow water and mud slow the ogre down; ice is slippery
+- Walls, props and the ogre are depth-sorted, so the ogre appears in front of or behind things correctly
+- Animated sparkles on water
 
 ## Controls
 
@@ -62,10 +65,10 @@ The build uses relative paths (`base: './'` in `vite.config.ts`), so the site wo
 
 `ISOCanvas` stacks two canvases:
 
-- `ISOBackgroundLayer`: the checkered ground, drawn once.
-- `ISOSceneLayer`: walls and characters, redrawn every frame by the game loop.
+- `ISOBackgroundLayer`: the map's ground, drawn once.
+- `ISOSceneLayer`: everything standing on the ground (walls, props, the ogre) and the water sparkles, redrawn every frame by the game loop.
 
-Walls and characters share one canvas so they can be drawn back to front: anything with a larger `row + column` is nearer the viewer and is drawn later.
+Walls, props and characters share one canvas so they can be drawn back to front: anything with a larger `row + column` is nearer the viewer and is drawn later.
 
 ### Game loop
 
@@ -90,22 +93,61 @@ A direction is 4 bits, used by the arrow pad and the sprite file names (`src/mod
 
 For example, `10` (`1010`) is up on screen and `5` (`0101`) is down.
 
-### Map and collision
+### Maps
 
-The wall layout is the `walls` grid in `src/model/ISOMap.tsx`: `1` is a wall, `0` is floor, indexed `[row][column]`. Cells outside the grid count as walls.
+A map is text, one character per cell, in two layers of the same size. The current map is `src/world/maps/meadow.tsx`:
 
-The ogre's collision footprint is a square half a tile wide in the middle of its tile (`FOOTPRINT_RADIUS`). `moveWithCollision` decides where a move ends up, including sliding along walls and easing into corridors.
+- `ground`: what each cell is made of.
+- `things`: what stands on it, `.` for nothing.
 
-### Sprites
+| Ground | | Things | |
+| --- | --- | --- | --- |
+| `g` | grass | `H` | hedge (wall) |
+| `d` | dirt path | `S` | stone wall |
+| `m` | mud (slow) | `f` | flowers (walk-through) |
+| `w` | shallow water (slow) | `b` | small bush (walk-through) |
+| `W` | deep water (blocks) | `r` `R` `G` | small rock, boulder, grey rock |
+| `i` | ice (slippery) | `l` `t` | log, stump |
+| | | `o` | rock in water |
+
+The legends, with each type's tiles, speed and collision size, are `GROUND` and `THINGS` in `src/world/Tiles.tsx`. Each cell picks one of its type's tiles at random, always the same one for the same cell. `GameMap` reads the text and reports a clear error for an unknown character or a row of the wrong length. A test checks that every open cell of the meadow can be reached from the start, so a map edit that walls off an area fails `npm test`.
+
+### Collision
+
+`src/world/Collision.tsx` works with anything that implements `CollisionWorld`, which `GameMap` does. There are two kinds of obstacle:
+
+- **Blocked cells** (walls, deep water, outside the map) are solid squares.
+- **Props** with a `radius` (rocks, logs, stumps) are circles.
+
+The ogre's footprint is half a tile wide (`PLAYER_RADIUS`). `moveWithCollision` decides where a move ends up:
+
+- When a step runs into a round obstacle, it's turned to follow the obstacle's edge at full speed, so hitting a rock off-centre glides round it. Only a dead-centre hit stops the ogre.
+- Against walls the ogre slides along them, and when it's slightly off-centre in front of a one-tile gap, it eases into the gap.
+
+On slippery ground the ogre's velocity only slowly turns towards where it's steered (`ICE_GRIP` in `ISOSceneLayer`). Bumping into something stops the slide.
+
+### Tileset
+
+The terrain tiles are in `public/isotiles/terrain/separated images`, numbered `tile_000.png` to `tile_114.png`. They're 32×32 and drawn at 2× (`tileWidth` 64 in `App.tsx`) to stay sharp. Only the tiles a map uses are loaded.
+
+Each tile's top face is a 32×16 diamond, but it starts at a different height in the image:
+
+- ground blocks: y = 8
+- ice: y = 12
+- flat water: y = 16
+
+`surfaceTop` in `GROUND` lines them all up level. Walls and props are drawn one block higher (`THING_TOP`).
+
+The tileset came from itch.io without a license file. Check the pack's terms on its itch.io page before deploying it publicly.
+
+### Character sprites
 
 Ogre sprites are in `src/resources/images/tiles/ogre`, loaded once at startup:
 
 - `ogre_<dir>.png`: standing pose
 - `ogre_<dir>_<0-3>.png`: walk cycle
 
-`ogre_0001.png` to `ogre_1010.png` are older standing poses named with the direction in binary; nothing uses them now.
-
-Other tiles are in `src/resources/images/tiles`: `grass0006.png` is used for walls, `grass0002.png` and `grass0003.png` for the ground. The rest are unused.
+`ogre_0001.png` to `ogre_1010.png` are older standing poses named with the direction in binary; nothing uses them now. The older tiles in `src/resources/images/tiles` (grass, obsidian, triangular) are no longer used either.
 
 ## Project structure
 
@@ -113,7 +155,8 @@ Other tiles are in `src/resources/images/tiles`: `grass0006.png` is used for wal
 src/
   components/   React components: canvas layers and the on-screen arrow pad
   input/        Input state shared between the input handlers and the game loop
-  model/        Grid geometry, tiles, map, collision and directions
+  model/        Grid geometry, tiles and directions
+  world/        Tileset legends, maps, map loading and collision
   sprites/      Sprite file naming
   resources/    Images and the arrow pad's button layout
 ```
@@ -121,6 +164,6 @@ src/
 ## Ideas for later
 
 - Attack animation for the action key (needs sprites)
-- Several tile types in the map, using the unused tiles
-- Map editing: clicking tiles to place walls
+- More maps, and moving between them through gaps in the hedge
+- Map editing: clicking tiles to place things
 - Sharper rendering on high-resolution screens (scale canvases by `devicePixelRatio`)

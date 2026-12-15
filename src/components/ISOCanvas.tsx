@@ -3,12 +3,12 @@ import ISOSceneLayer from './ISOSceneLayer';
 import World from '../world/World';
 import ISOBackgroundLayer from './ISOBackgroundLayer';
 import ISOGridConfig from '../model/ISOGridConfig';
-import { OgreColour } from '../sprites/CharacterSprites';
+import { CharacterChoice } from '../sprites/CharacterSprites';
 import { Highlight } from '../effects/Highlight';
 
 export interface ISOCanvasProps {
     world: World,
-    playerColour?: OgreColour,
+    player?: CharacterChoice,
     playerHighlights?: Highlight[],
     canvasRef: any,
     rows: number,
@@ -26,7 +26,7 @@ class ISOCanvas extends React.Component<ISOCanvasProps> {
             <div className={"isoCanvasWrapper"}>
                 <ISOBackgroundLayer
                     world= { this.props.world }
-                    playerColour= { this.props.playerColour }
+                    player= { this.props.player }
                     canvasRef= { React.createRef() }
                     width=  { grid.width }
                     height= { grid.height }
@@ -37,7 +37,7 @@ class ISOCanvas extends React.Component<ISOCanvasProps> {
                 </ISOBackgroundLayer>
                 <ISOSceneLayer
                     world= { this.props.world }
-                    playerColour= { this.props.playerColour }
+                    player= { this.props.player }
                     playerHighlights= { this.props.playerHighlights }
                     canvasRef= { React.createRef() }
                     width=  { grid.width }

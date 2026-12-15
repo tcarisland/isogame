@@ -81,7 +81,7 @@ export default class ISOTile {
         return { x: left, y: top - tileHeight, width, height: width };
     }
 
-    public drawUpwardSprite(ctx: CanvasRenderingContext2D, gridConfig: ISOGridConfig, img: HTMLImageElement) {
+    public drawUpwardSprite(ctx: CanvasRenderingContext2D, gridConfig: ISOGridConfig, img: HTMLImageElement | HTMLCanvasElement) {
         const rect = this.upwardSpriteRect(gridConfig);
         ctx.drawImage(img, rect.x, rect.y, rect.width, rect.height);
     }

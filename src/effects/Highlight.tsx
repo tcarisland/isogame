@@ -18,7 +18,7 @@ export interface ScreenPoint {
 
 /** The character's current frame and where on the canvas it's about to be drawn. */
 export interface SpriteOnScreen {
-    img: HTMLImageElement;
+    img: HTMLImageElement | HTMLCanvasElement;
     x: number;
     y: number;
     width: number;
@@ -74,7 +74,7 @@ export class GroundShadow extends GroundGlow {
  */
 export class Halo implements Highlight {
     // Silhouettes already made, per frame image and size, so each is only made once.
-    private readonly silhouettes = new Map<HTMLImageElement, HTMLCanvasElement>();
+    private readonly silhouettes = new WeakMap<HTMLImageElement | HTMLCanvasElement, HTMLCanvasElement>(); // weak: a character switched away from lets its go
 
     constructor(
         private readonly colour = "rgba(200, 225, 255, 0.5)",

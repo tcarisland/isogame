@@ -53,6 +53,13 @@ export function loadTiles(ids: number[]): Promise<void> {
     })).then(() => undefined);
 }
 
-export function isDrawable(img: HTMLImageElement | undefined): img is HTMLImageElement {
-    return !!img && img.complete && img.naturalWidth > 0;
+/** Whether an image has loaded, or a sprite cut from a sheet (see sprites/CharacterSprites) has been filled in. */
+export function isDrawable<T extends HTMLImageElement | HTMLCanvasElement>(img: T | undefined): img is T {
+    if (!img) {
+        return false;
+    }
+    if (img instanceof HTMLCanvasElement) {
+        return img.width > 0;
+    }
+    return img.complete && img.naturalWidth > 0;
 }

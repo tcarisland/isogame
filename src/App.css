@@ -82,3 +82,118 @@
   margin: auto;
   color: #E0E0E0;
 }
+/* The character button sits in the top-left corner, where no room is ever drawn. */
+.characterButton {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 4px 4px;
+  font: 600 14px system-ui, sans-serif;
+  color: #282c34;
+  background-color: rgba(255, 255, 255, 0.5);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.characterButton:hover,
+.characterButton:focus-visible {
+  background-color: rgba(255, 255, 255, 0.8);
+}
+
+/* A character standing, cut out of its sprite sheet (see CharacterPicker). */
+.portrait {
+  display: inline-block;
+  background-repeat: no-repeat;
+  flex: none;
+}
+
+/* A fixed width: sized to its content, the dialog would narrow and reflow the grid for a character with
+   fewer colours. */
+.characterPicker {
+  width: min(720px, calc(100vw - 32px));
+  box-sizing: border-box;
+  max-height: calc(100vh - 32px);
+  padding: 20px 24px;
+  font: 15px system-ui, sans-serif;
+  color: white;
+  background-color: #3a3f4b;
+  border: none;
+  border-radius: 10px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+}
+
+.characterPicker::backdrop {
+  background-color: rgba(20, 22, 28, 0.7);
+}
+
+.characterPicker h2 {
+  margin: 0 0 16px;
+  font-size: 20px;
+}
+
+.characterGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 8px;
+}
+
+.colourRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.characterCard,
+.colourCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  font: inherit;
+  color: inherit;
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 2px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.characterCard:hover,
+.colourCard:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+.characterCard.selected,
+.colourCard.selected {
+  border-color: #61dafb;
+  background-color: rgba(97, 218, 251, 0.15);
+}
+
+.pickerActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.pickerActions button {
+  padding: 8px 16px;
+  font: 600 15px system-ui, sans-serif;
+  color: white;
+  background-color: rgba(255, 255, 255, 0.12);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.pickerActions button.primary {
+  color: #282c34;
+  background-color: #61dafb;
+}

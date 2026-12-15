@@ -3,7 +3,7 @@ import ISOTile from '../model/ISOTile';
 import ISOGridConfig from '../model/ISOGridConfig';
 import Color from '../interfaces/Color';
 import ISOLayerProps from '../props/ISOLayerProps';
-import { DEFAULT_OGRE_COLOUR, attackFrame, standingFrame, walkFrame } from '../sprites/CharacterSprites';
+import { DEFAULT_CHOICE, Sprite, attackFrame, loadCharacterSprites, scaleOf, scaledAroundFeet, standingFrame, walkFrame } from '../sprites/CharacterSprites';
 import { loadGameAssets } from '../world/GameAssets';
 import { directionDelta } from '../model/Direction';
 import input from '../input/InputState';
@@ -59,6 +59,8 @@ function depthOrder(a: SceneObject, b: SceneObject): number {
 class ISOSceneLayer extends React.Component<ISOLayerProps> {
     // One per mount, so a loop left over from an earlier mount knows to stop.
     private running?: { stopped: boolean, frameId: number, stopListening: () => void };
+    // Swaps the player's frames, for a character chosen while the game runs.
+    private setPlayerSprites?: (sprites: Record<string, Sprite>, scale: number) => void;
 
     componentDidMount() {
         const world = this.props.world;
@@ -68,7 +70,9 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
         const ctx: CanvasRenderingContext2D | null = this.props.canvasRef.current.getContext("2d");
         // Everything is loaded before the first frame, so drawing never waits on the network. The
         // ground layer waits for the same load, so both canvases start drawing together.
-        const { sprites: ogreSprites, ready } = loadGameAssets(world, this.props.playerColour ?? DEFAULT_OGRE_COLOUR);
+        const { sprites: initialSprites, ready } = loadGameAssets(world, this.props.player ?? DEFAULT_CHOICE);
+        let playerSprites = initialSprites;
+        let playerScale = scaleOf((this.props.player ?? DEFAULT_CHOICE).character);
         const gridConfig = new ISOGridConfig(this.props.rows, this.props.columns, this.props.tileWidth, this.props.tileHeight);
 
         const highlights = this.props.playerHighlights ?? defaultHighlights();
@@ -76,14 +80,22 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
         let walkTime = 0;   // seconds spent walking without stopping, drives the walk cycle
         let attackTime: number | null = null; // seconds into the current swing; null when not swinging
         let velocity = { row: 0, column: 0 }; // tiles per second; only carries over between frames on ice
-        let playerImg = ogreSprites[standingFrame(facing)];
-        // Switch the ogre to a frame, but only to one that has loaded: if a frame is missing, the
-        // ogre keeps showing the last good one instead of vanishing for a moment.
+        let playerImg: Sprite | undefined = playerSprites[standingFrame(facing)];
+        let playerFrame = standingFrame(facing);
+        // Switch the player to a frame, but only to one that has loaded: if a frame is missing, the
+        // player keeps showing the last good one instead of vanishing for a moment.
         const show = (name: string) => {
-            const img = ogreSprites[name];
+            playerFrame = name;
+            const img = playerSprites[name];
             if (isDrawable(img)) {
                 playerImg = img;
             }
+        };
+        // A new character takes over in the same pose, where the old one stood.
+        this.setPlayerSprites = (sprites, scale) => {
+            playerSprites = sprites;
+            playerScale = scale;
+            show(playerFrame);
         };
         const start = map.start ?? { row: 0, column: 0 };
         const playerTile = new ISOTile(start.row, start.column, Color.WHITE);
@@ -94,11 +106,12 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
                 if (isDrawable(playerImg)) {
                     ctx.save();
                     ctx.imageSmoothingEnabled = true; // the ogre is scaled down from 256 pixels
+                    const rect = scaledAroundFeet(playerTile.upwardSpriteRect(gridConfig), playerScale);
                     if (input.highlightsOn) {
-                        const sprite = { img: playerImg, ...playerTile.upwardSpriteRect(gridConfig) };
+                        const sprite = { img: playerImg, ...rect };
                         highlights.forEach(highlight => highlight.behindSprite?.(ctx, sprite, seconds));
                     }
-                    playerTile.drawUpwardSprite(ctx, gridConfig, playerImg);
+                    ctx.drawImage(playerImg, rect.x, rect.y, rect.width, rect.height);
                     ctx.restore();
                 }
             },
@@ -282,6 +295,22 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
                 // Draw the first frame right away, in the same moment the ground layer draws its first,
                 // rather than on the next animation frame, so the ground never shows on its own.
                 frame(performance.now());
+            }
+        });
+    }
+    componentDidUpdate(previous: ISOLayerProps) {
+        const choice = this.props.player ?? DEFAULT_CHOICE;
+        const before = previous.player ?? DEFAULT_CHOICE;
+        if (choice.character === before.character && choice.colour === before.colour) {
+            return;
+        }
+        // Keep showing the current character until the new one's sheet has loaded, unless the
+        // choice changes again before then.
+        const { sprites, ready } = loadCharacterSprites(choice);
+        ready.then(() => {
+            const now = this.props.player ?? DEFAULT_CHOICE;
+            if (now.character === choice.character && now.colour === choice.colour) {
+                this.setPlayerSprites?.(sprites, scaleOf(choice.character));
             }
         });
     }

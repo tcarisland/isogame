@@ -26,6 +26,7 @@ An ogre explores nine connected rooms, drawn isometrically on HTML canvases with
 | On-screen arrow pad (bottom right) | Move, with the mouse or by touch |
 | Space, or the centre button of the pad | Swing the club |
 | H | Turn the ogre's highlight (shadow and contour) off or on |
+| Character button (top left) | Choose who to play as |
 
 ## Getting started
 
@@ -181,20 +182,15 @@ Each tile's top face is a 32×16 diamond, but it starts at a different height in
 
 The tileset came from itch.io without a license file. Check the pack's terms on its itch.io page before deploying it publicly.
 
-### Character sprites
+### Characters
 
-Ogre sprites are in `src/resources/images/tiles/ogre`, loaded once at startup:
+The player can be an ogre, goblin, elemental, zombie, skeleton, werewolf or magician, chosen with the **Character** button in the top-left corner. The choice is kept in the browser (`localStorage`, key `isogame.character`) and takes effect right away, where the player stands. The red ogre is the default.
 
-- `ogre_<dir>.png`: standing pose (the same as walk frame 0)
-- `ogre_<dir>_<0-3>.png`: walk cycle
-- `ogre_<dir>_attack_<0-2>.png`: club swing, in the sheet's order: club low, wound back, raised. Space plays them as wound back, raised, low (`ATTACK_STEPS` in `ISOSceneLayer.tsx`)
-- `ogre_<dir>_dead.png`: knocked down, lying on the ground (not used yet)
+The sprite sheets are in `art/<character>/<character>.png`, from [Isometric Hero and Creatures](https://opengameart.org/content/isometric-hero-and-creatures) by Clint Bellanger (CC BY 3.0). Each is an 8×8 grid of 256-pixel frames: one row per direction (from the top: 6, 2, 10, 8, 9, 1, 5, 4) and one column per frame (walk 0–3, attack 0–2, knocked down). The game loads only the chosen character's sheet and cuts it into frames when it starts (`src/sprites/CharacterSprites.tsx`); the picker shows the same sheets, cut with CSS. Characters are drawn bigger than their frames (`scale` in `CHARACTERS`): the ogre at 1.5 times, the goblin, which is drawn smallest in its frames, at three times, and the others at twice. They're enlarged around their feet, so they stay on their tile. The picker's portraits are instead zoomed to fill their boxes, using where each character is in its frame (`figure`).
 
-All of them come from the original sprite sheet, `art/ogre/ogre-original.png`. It's an 8×8 grid of 256-pixel frames: one row per direction (from the top: 6, 2, 10, 8, 9, 1, 5, 4) and one column per frame (walk 0–3, attack 0–2, knocked down). The sheet's frames sit 54 pixels left of and 4 pixels above that grid, and its right and bottom edges are trimmed, so pad it by 54×4 at the top left before cutting it into 256-pixel squares.
+The ogre, goblin, elemental and zombie also come in red, yellow and blue: `art/<character>/<character>_<colour>.png`. These were made from the originals by shifting only the green tones, so clubs, boots and clothes keep their colours. Each sheet's own green is turned to the same red, yellow and blue as the ogre's. A sheet that's added to `art/` this way shows up as a colour in the picker. To add a character, add its folder to the list in `CHARACTERS` and to the `import.meta.glob` pattern in the same file.
 
-The ogre comes in four colours: `red` (the default), `yellow` and `blue` in subfolders of the same name, and the original `green` in the folder itself. The recoloured frames were made from the green ones by shifting only the green skin tones, so the club and boots keep their colours. Only the chosen colour's frames are loaded. To change it, pass `playerColour` to `ISOCanvas` in `App.tsx`, or change `DEFAULT_OGRE_COLOUR` in `src/sprites/CharacterSprites.tsx`.
-
-`ogre_0001.png` to `ogre_1010.png` are older standing poses named with the direction in binary; nothing uses them now. The older tiles in `src/resources/images/tiles` (grass, obsidian, triangular) are no longer used either.
+The male hero sheets and the slime in `art/` aren't used: the heroes are layers meant to be drawn on top of each other. The frames in `src/resources/images/tiles/ogre` were cut from an older copy of the ogre sheet and aren't used either, and neither are the older tiles in `src/resources/images/tiles` (grass, obsidian, triangular).
 
 ## Project structure
 

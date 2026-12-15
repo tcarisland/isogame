@@ -70,6 +70,10 @@ class ArrowsPreview extends React.Component<ArrowsPreviewProps> {
 
     const keyListener = function(e: KeyboardEvent) {
       const keyDown = e.type === "keydown";
+      // A menu is open: leave its keys alone. Releases still count, so a key let go meanwhile isn't stuck.
+      if (input.paused && keyDown) {
+        return;
+      }
       if (SPACE.code === e.keyCode) {
         e.preventDefault(); // don't scroll the page
         highlight(SPACE, keyDown);

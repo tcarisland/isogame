@@ -10,6 +10,13 @@ class InputState {
     private actionPressed = false;
     /** Whether the player's highlight (shadow and contour) is shown. H toggles it. */
     highlightsOn = true;
+    /** While a menu is open the game ignores the player: no moving, swinging or toggling. */
+    paused = false;
+
+    setPaused(paused: boolean) {
+        this.paused = paused;
+        this.actionPressed = false;
+    }
 
     setKeyboardDirection(dir: number) {
         this.keyboardDirection = dir;
@@ -21,15 +28,21 @@ class InputState {
 
     /** The direction to move in: an on-screen button held down wins over the keyboard. */
     get direction(): number {
-        return this.pointerDirection || this.keyboardDirection;
+        return this.paused ? 0 : this.pointerDirection || this.keyboardDirection;
     }
 
     /** Space, or the centre button. Stays set until the game loop takes it. */
     pressAction() {
+        if (this.paused) {
+            return;
+        }
         this.actionPressed = true;
     }
 
     toggleHighlights() {
+        if (this.paused) {
+            return;
+        }
         this.highlightsOn = !this.highlightsOn;
     }
 

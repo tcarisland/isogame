@@ -1,6 +1,5 @@
 import React, { RefObject } from 'react';
 import ArrowKeyProps from '../interfaces/ArrowKeyProps';
-import ReactHtmlParser from 'react-html-parser';
 import KeyPressEventQueue from '../events/KeyPressEventQueue'
 import ArrowKeyPress from '../interfaces/ArrowKeyPress';
 import KeyPressType from '../enums/KeyPressType';
@@ -11,7 +10,7 @@ interface ArrowKeyButtonState {
 
 class ArrowsKeyButton extends React.Component<ArrowKeyProps, ArrowKeyButtonState> {
 
-  arrowDivRef: RefObject<HTMLDivElement>;
+  arrowDivRef: RefObject<HTMLDivElement | null>;
   private static activeColor = "#FF0000";
 
   constructor(props: ArrowKeyProps) {
@@ -62,7 +61,7 @@ render() {
       onMouseUp= { this.mouseUp.bind(this) }
       className= "arrowsKeyPreview" 
       style= { Object.assign({ gridArea: this.props.position }, {cursor: "pointer"}, {color: this.state.arrowColor }) }>
-      { ReactHtmlParser(this.props.symbol) }
+      { this.props.symbol }
     </div>);
   }
 }

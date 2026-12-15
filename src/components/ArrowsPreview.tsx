@@ -43,6 +43,8 @@ const directions = [N, W, S, E];
 const allDirections = [N, W, S, E, NW, NE, SW, SE];
 
 class ArrowsPreview extends React.Component<ArrowsPreviewProps> {
+  private keyListener?: (e: KeyboardEvent) => void;
+
   componentDidMount() {
     const keyListener = function(e: KeyboardEvent) {
 
@@ -75,8 +77,15 @@ class ArrowsPreview extends React.Component<ArrowsPreviewProps> {
         });
       }
     };
+    this.keyListener = keyListener;
     document.addEventListener("keydown", keyListener, false);
     document.addEventListener("keyup", keyListener, false);
+  }
+  componentWillUnmount() {
+    if (this.keyListener) {
+      document.removeEventListener("keydown", this.keyListener, false);
+      document.removeEventListener("keyup", this.keyListener, false);
+    }
   }
   render() {
     const arrowsPreviewStyle = Object.assign({ width: this.props.side + "px" }, { height: this.props.side + "px" });

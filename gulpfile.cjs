@@ -14,7 +14,7 @@ gulp.task('deploy', function() {
 	reload: true
     });
     return gulp
-    	   .src(globs, { base: './build', buffer: false })
+    	   .src(globs, { base: './build', buffer: false, encoding: false })
 	   .pipe(conn.dest('/www/isogame'));
 });
 

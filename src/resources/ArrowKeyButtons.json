@@ -3,7 +3,7 @@
     "keyId": "nwArrowKey",
     "dir": 2,
     "key": 10,
-    "symbol": "&#x025E4;",
+    "symbol": "◤",
     "position": "nw"
   },
   {
@@ -11,14 +11,14 @@
     "dir": 10,
     "key": 8,
     "code": 38,
-    "symbol": "&#x025B2;",
+    "symbol": "▲",
     "position": "n"
   },
   {
     "keyId": "neArrowKey",
     "dir": 8,
     "key": 9,
-    "symbol": "&#x025E5;",
+    "symbol": "◥",
     "position": "ne"
   },
   {
@@ -26,14 +26,14 @@
     "dir": 9,
     "key": 1,
     "code": 39,
-    "symbol": "&#x025B6;",
+    "symbol": "▶",
     "position": "e"
   },
   {
     "keyId": "seArrowKey",
     "dir": 1,
     "key": 5,
-    "symbol": "&#x025E2;",
+    "symbol": "◢",
     "position": "se"
   },
   {
@@ -41,14 +41,14 @@
     "dir": 5,
     "key": 4,
     "code": 40,
-    "symbol": "&#x025BC;",
+    "symbol": "▼",
     "position": "s"
   },
   {
     "keyId": "swArrowKey",
     "dir": 4,
     "key": 6,
-    "symbol": "&#x025E3;",
+    "symbol": "◣",
     "position": "sw"
   },
   {
@@ -56,13 +56,13 @@
     "dir": 6,
     "key": 2,
     "code": 37,
-    "symbol": "&#x025C0;",
+    "symbol": "◀",
     "position": "w"
   },
   {
     "keyId": "spaceKey",
     "key": 0,
-    "symbol": "&#x025FC;",
+    "symbol": "◼",
     "position": "c"
   }
 ]

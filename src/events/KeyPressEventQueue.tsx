@@ -7,7 +7,7 @@ export default class KeyPressEventQueue {
   
   private keyPressEvents: ArrowKeyPress[];
   private listeners: EventQueueListener[];
-  private timeouts: NodeJS.Timeout[];
+  private timeouts: ReturnType<typeof setInterval>[];
   
   private constructor() {
     this.keyPressEvents = [];
@@ -50,6 +50,10 @@ export default class KeyPressEventQueue {
   
   public addEventListener(listener: EventQueueListener) {
     this.listeners.push(listener);
+  }
+
+  public removeEventListener(listener: EventQueueListener) {
+    this.listeners = this.listeners.filter(l => l !== listener);
   }
   
 }

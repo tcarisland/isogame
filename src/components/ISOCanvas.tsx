@@ -1,7 +1,6 @@
 import React from 'react';
-import ISOPlayerLayer from './ISOPlayerLayer';
+import ISOSceneLayer from './ISOSceneLayer';
 import ISOBackgroundLayer from './ISOBackgroundLayer';
-import ISOMapLayer from './ISOMapLayer';
 
 export interface ISOCanvasProps {
     canvasRef: any,
@@ -39,7 +38,7 @@ class ISOCanvas extends React.Component<ISOCanvasProps> {
                     rows= { this.props.rows }
                     columns= { this.props.columns }>
                 </ISOBackgroundLayer>
-                <ISOPlayerLayer
+                <ISOSceneLayer
                     canvasRef= { React.createRef() }
                     width=  { this.getWorldWidth() }
                     height= { this.getCanvasHeight() }
@@ -47,16 +46,7 @@ class ISOCanvas extends React.Component<ISOCanvasProps> {
                     tileWidth= {this.props.tileWidth }
                     rows= { this.props.rows }
                     columns= { this.props.columns }>
-                </ISOPlayerLayer>
-                <ISOMapLayer
-                    canvasRef= { React.createRef() }
-                    width=  { this.getWorldWidth() }
-                    height= { this.getCanvasHeight() }
-                    tileHeight= {this.props.tileHeight }
-                    tileWidth= {this.props.tileWidth }
-                    rows= { this.props.rows }
-                    columns= { this.props.columns }>
-                </ISOMapLayer>
+                </ISOSceneLayer>
             </div>
         );
     }

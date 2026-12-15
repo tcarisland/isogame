@@ -26,6 +26,7 @@ class ISOCanvas extends React.Component<ISOCanvasProps> {
             <div className={"isoCanvasWrapper"}>
                 <ISOBackgroundLayer
                     world= { this.props.world }
+                    playerColour= { this.props.playerColour }
                     canvasRef= { React.createRef() }
                     width=  { grid.width }
                     height= { grid.height }

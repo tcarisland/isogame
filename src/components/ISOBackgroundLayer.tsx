@@ -3,7 +3,9 @@ import ISOLayerProps from '../props/ISOLayerProps';
 import ISOGridConfig from '../model/ISOGridConfig';
 import ISOTile from '../model/ISOTile';
 import GameMap from '../world/GameMap';
-import { isDrawable, loadTiles, tileImage } from '../world/TileImages';
+import { isDrawable, tileImage } from '../world/TileImages';
+import { loadGameAssets } from '../world/GameAssets';
+import { DEFAULT_OGRE_COLOUR } from '../sprites/CharacterSprites';
 
 /**
  * The current room's ground. It only changes when the player enters another room, so it's
@@ -45,8 +47,10 @@ class ISOBackgroundLayer extends React.Component<ISOLayerProps> {
         };
 
         this.stopListening = world.onRoomChange(room => draw(room.map));
-        // Every room's tiles, so switching rooms never waits for images.
-        loadTiles(world.tilesUsed()).then(() => {
+        // Wait for everything the game draws, not just the ground: the scene layer waits for the same
+        // load, so the ground, the walls and the ogre all appear together. Every room's tiles are in
+        // it, so switching rooms never waits for images.
+        loadGameAssets(world, this.props.playerColour ?? DEFAULT_OGRE_COLOUR).ready.then(() => {
             tilesLoaded = true;
             draw(world.current.map);
         });

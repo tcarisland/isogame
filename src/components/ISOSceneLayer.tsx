@@ -3,12 +3,13 @@ import ISOTile from '../model/ISOTile';
 import ISOGridConfig from '../model/ISOGridConfig';
 import Color from '../interfaces/Color';
 import ISOLayerProps from '../props/ISOLayerProps';
-import { DEFAULT_OGRE_COLOUR, attackFrame, loadOgreSprites, standingFrame, walkFrame } from '../sprites/CharacterSprites';
+import { DEFAULT_OGRE_COLOUR, attackFrame, standingFrame, walkFrame } from '../sprites/CharacterSprites';
+import { loadGameAssets } from '../world/GameAssets';
 import { directionDelta } from '../model/Direction';
 import input from '../input/InputState';
 import { moveWithCollision } from '../world/Collision';
 import { SPARKLE_TILES, THING_TOP, cellHash } from '../world/Tiles';
-import { isDrawable, loadTiles, tileImage } from '../world/TileImages';
+import { isDrawable, tileImage } from '../world/TileImages';
 import GameMap, { Side } from '../world/GameMap';
 import { defaultHighlights } from '../effects/Highlight';
 
@@ -65,8 +66,9 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
         const width = this.props.width;
         const height = this.props.height;
         const ctx: CanvasRenderingContext2D | null = this.props.canvasRef.current.getContext("2d");
-        // Load the ogre's frames once, in its colour, so drawing never waits on the network.
-        const { sprites: ogreSprites, ready: ogreReady } = loadOgreSprites(this.props.playerColour ?? DEFAULT_OGRE_COLOUR);
+        // Everything is loaded before the first frame, so drawing never waits on the network. The
+        // ground layer waits for the same load, so both canvases start drawing together.
+        const { sprites: ogreSprites, ready } = loadGameAssets(world, this.props.playerColour ?? DEFAULT_OGRE_COLOUR);
         const gridConfig = new ISOGridConfig(this.props.rows, this.props.columns, this.props.tileWidth, this.props.tileHeight);
 
         const highlights = this.props.playerHighlights ?? defaultHighlights();
@@ -275,9 +277,11 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
             draw(now);
             running.frameId = requestAnimationFrame(frame);
         };
-        Promise.all([ogreReady, loadTiles([...world.tilesUsed(), ...SPARKLE_TILES])]).then(() => {
+        ready.then(() => {
             if (!running.stopped) {
-                running.frameId = requestAnimationFrame(frame);
+                // Draw the first frame right away, in the same moment the ground layer draws its first,
+                // rather than on the next animation frame, so the ground never shows on its own.
+                frame(performance.now());
             }
         });
     }

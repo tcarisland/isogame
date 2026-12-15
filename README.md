@@ -48,11 +48,24 @@ Then open http://localhost:3000.
 | `npm run preview` | Serves the production build locally |
 | `npm test` | Runs the tests in watch mode (Vitest); `npx vitest run` runs them once |
 | `npm run typecheck` | Type-checks only |
-| `npm run deploy` | Builds, then uploads `build/` over FTP to `/www/isogame` |
+| `npx wrangler deploy` | Uploads `build/` to Cloudflare (run `npm run build` first) |
+| `npm run deploy` | The old deploy: builds, then uploads `build/` over FTP to `/www/isogame` |
 
 ### Deploying
 
-`npm run deploy` runs the `deploy` task in `gulpfile.cjs`. It reads the FTP login from `login.json` in the project root, which is gitignored:
+The game is a static site, served by Cloudflare Workers as its own project, separate from any other site. `wrangler.jsonc` tells Cloudflare to serve the files in `build/`; there's no server code.
+
+To deploy on every push, connect the repository in the Cloudflare dashboard (Workers & Pages, Create, Import a repository) with:
+
+- Build command: `npm run build`
+- Deploy command: `npx wrangler deploy` (the default)
+- Node version: taken from `.nvmrc` (26). If the build image doesn't offer Node 26 yet, set the `NODE_VERSION` variable in the project's build settings.
+
+Then give it a custom domain under the Worker's Settings, Domains & Routes, for example a subdomain of a site already on Cloudflare. Other sites can link to it, or embed it in an iframe.
+
+To deploy by hand instead: `npm run build`, then `npx wrangler deploy` (it asks you to log in to Cloudflare the first time).
+
+The older FTP deploy is still there: `npm run deploy` runs the `deploy` task in `gulpfile.cjs`. It reads the FTP login from `login.json` in the project root, which is gitignored:
 
 ```json
 { "host": "…", "user": "…", "pass": "…", "port": 21 }
@@ -156,7 +169,7 @@ On slippery ground the ogre's velocity only slowly turns towards where it's stee
 
 ### Tileset
 
-The terrain tiles are in `public/isotiles/terrain/separated images`, numbered `tile_000.png` to `tile_114.png`. They're 32×32 and drawn at 2× (`tileWidth` 64 in `App.tsx`) to stay sharp. Only the tiles a map uses are loaded.
+The terrain tiles are in `public/isotiles/terrain/separated images`, numbered `tile_000.png` to `tile_114.png`. They're 32×32 and drawn at 2× (`tileWidth` 64 in `App.tsx`) to stay sharp. The whole tileset as one image is in `art/terrain/spritesheet.png`. Only the tiles a map uses are loaded.
 
 Each tile's top face is a 32×16 diamond, but it starts at a different height in the image:
 
@@ -177,7 +190,7 @@ Ogre sprites are in `src/resources/images/tiles/ogre`, loaded once at startup:
 - `ogre_<dir>_attack_<0-2>.png`: club swing, in the sheet's order: club low, wound back, raised. Space plays them as wound back, raised, low (`ATTACK_STEPS` in `ISOSceneLayer.tsx`)
 - `ogre_<dir>_dead.png`: knocked down, lying on the ground (not used yet)
 
-All of them come from the original sprite sheet, `public/isotiles/characters/ogre/ogre-original.png`. It's an 8×8 grid of 256-pixel frames: one row per direction (from the top: 6, 2, 10, 8, 9, 1, 5, 4) and one column per frame (walk 0–3, attack 0–2, knocked down). The sheet's frames sit 54 pixels left of and 4 pixels above that grid, and its right and bottom edges are trimmed, so pad it by 54×4 at the top left before cutting it into 256-pixel squares.
+All of them come from the original sprite sheet, `art/ogre/ogre-original.png`. It's an 8×8 grid of 256-pixel frames: one row per direction (from the top: 6, 2, 10, 8, 9, 1, 5, 4) and one column per frame (walk 0–3, attack 0–2, knocked down). The sheet's frames sit 54 pixels left of and 4 pixels above that grid, and its right and bottom edges are trimmed, so pad it by 54×4 at the top left before cutting it into 256-pixel squares.
 
 The ogre comes in four colours: `red` (the default), `yellow` and `blue` in subfolders of the same name, and the original `green` in the folder itself. The recoloured frames were made from the green ones by shifting only the green skin tones, so the club and boots keep their colours. Only the chosen colour's frames are loaded. To change it, pass `playerColour` to `ISOCanvas` in `App.tsx`, or change `DEFAULT_OGRE_COLOUR` in `src/sprites/CharacterSprites.tsx`.
 
@@ -193,7 +206,11 @@ src/
   world/        Tileset legends, maps, rooms, map loading and collision
   world/maps/   The rooms, and world.tsx, which places them
   sprites/      Sprite file naming
+  effects/      Highlights that make the player stand out (shadow, contour)
   resources/    Images and the arrow pad's button layout
+public/         Files served as they are: icons and the terrain tiles
+art/            Source art that isn't served: the original ogre sheet and the whole tileset
+wrangler.jsonc  Cloudflare deploy settings
 ```
 
 ## Ideas for later

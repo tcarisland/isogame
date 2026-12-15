@@ -13,6 +13,9 @@ login.json
 # production
 /build
 
+# Cloudflare (wrangler) local state
+/.wrangler
+
 # misc
 .DS_Store
 .env.local

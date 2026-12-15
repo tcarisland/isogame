@@ -1,0 +1,11 @@
+// Cloudflare Workers serves the built game in build/ (made by `npm run build`) as static files.
+// There's no Worker code: every request is answered straight from build/.
+// Deploy with `npx wrangler deploy` after building, or let Workers Builds do both on every push
+// (build command: npm run build, deploy command: npx wrangler deploy). See "Deploying" in README.md.
+{
+  "name": "isogame",
+  "compatibility_date": "2026-12-15",
+  "assets": {
+    "directory": "./build"
+  }
+}

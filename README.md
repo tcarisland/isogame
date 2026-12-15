@@ -1,6 +1,8 @@
-![Screenshot from July 2020, before the character and walls](doc/Screenshot_2020-07-18_at_01.34.33.png)
-
 # ISOGAME ONLINE
+
+![The red ogre on the meadow, the room the game starts in](doc/screenshot-meadow.png)
+
+![The red ogre in the quarry, east of the meadow](doc/screenshot-quarry.png)
 
 The purpose of this project is to learn more about isometric graphics and game development.
 I've yet to decide if the point is to be a game engine or isometric drawing board, I might fork it out to one of both as development progresses.
@@ -9,9 +11,11 @@ Currently the app is deployed here for demonstration and testing: https://tcaris
 
 ## What it does
 
-An ogre explores nine connected rooms, drawn isometrically on HTML canvases with TypeScript and React: a meadow, a flower garden, a quarry, ruins, a lake with an island, a frozen lake, a marsh, a forest and a river with a ford. It walks between them through openings in the hedges, with a fade out and in.
+A character (a red ogre unless you pick another) explores nine connected rooms, drawn isometrically on HTML canvases with TypeScript and React: a meadow, a flower garden, a quarry, ruins, a lake with an island, a frozen lake, a marsh, a forest and a river with a ford. It walks between them through openings in the hedges, with a fade out and in.
 
+- Seven characters to play as, some in several colours, chosen from a picker and remembered between visits
 - Smooth movement in 8 directions with a walk animation, and a standing pose when idle
+- An attack animation on Space (the ogre swings its club)
 - Collision with walls, deep water and the map edge; the ogre slides along walls and eases into one-tile corridors
 - Rocks, logs and stumps are round obstacles that the ogre glides around; flowers can be walked through
 - Shallow water and mud slow the ogre down; ice is slippery
@@ -25,8 +29,8 @@ An ogre explores nine connected rooms, drawn isometrically on HTML canvases with
 | Arrow keys | Move. Two arrows together move diagonally. |
 | On-screen arrow pad (bottom right) | Move, with the mouse or by touch |
 | Space, or the centre button of the pad | Swing the club |
-| H | Turn the ogre's highlight (shadow and contour) off or on |
-| Character button (top left) | Choose who to play as |
+| H | Turn the player's highlight (shadow and contour) off or on |
+| Character button (top left) | Choose who to play as. The game ignores other input while the picker is open. |
 
 ## Getting started
 
@@ -93,7 +97,11 @@ The canvases are sized to fit the isometric room (`ISOGridConfig`): a 24×24 roo
 
 ### Game loop
 
-`ISOSceneLayer` runs a `requestAnimationFrame` loop. Each frame it reads the held input, moves the ogre by `SPEED * elapsed time`, picks the sprite and redraws the scene. Speed, walk-frame timing and the longest time step are constants at the top of that file.
+`ISOSceneLayer` runs a `requestAnimationFrame` loop. Each frame it reads the held input, moves the player by `SPEED * elapsed time`, picks the sprite and redraws the scene. Space starts a swing, which plays the attack frames in the order and for the times in `ATTACK_STEPS`; the player stands still until it's over. Speed, walk-frame and swing timing and the longest time step are constants at the top of that file.
+
+### Loading
+
+Nothing is drawn until everything is loaded: every room's tiles, the water sparkles and the player's sprite sheet (`loadGameAssets` in `src/world/GameAssets.tsx`). Both layers wait for the same load, so the ground and the player appear together, and the game never waits on the network mid-play. Each image is tried up to three times (`loadImage` in `src/world/TileImages.tsx`), so a dropped request on a slow connection doesn't leave a hole; one that still fails is skipped when drawing. Choosing another character loads only its sheet, and the old one is shown until the new one is ready.
 
 Input handlers don't move anything themselves. The keyboard (`ArrowsPreview`) and the on-screen buttons (`ArrowKeyButton`) only record what's held in `src/input/InputState.tsx`, which the loop reads.
 
@@ -170,7 +178,7 @@ On slippery ground the ogre's velocity only slowly turns towards where it's stee
 
 ### Tileset
 
-The terrain tiles are in `public/isotiles/terrain/separated images`, numbered `tile_000.png` to `tile_114.png`. They're 32×32 and drawn at 2× (`tileWidth` 64 in `App.tsx`) to stay sharp. The whole tileset as one image is in `art/terrain/spritesheet.png`. Only the tiles a map uses are loaded.
+The terrain tiles are in `public/isotiles/terrain/separated images`, numbered `tile_000.png` to `tile_114.png`. They're 32×32 and drawn at 2× (`tileWidth` 64 in `App.tsx`) to stay sharp. The whole tileset as one image is in `art/terrain/spritesheet.png`. Only the tiles the rooms use are loaded, all of them at the start.
 
 Each tile's top face is a 32×16 diamond, but it starts at a different height in the image:
 
@@ -186,7 +194,7 @@ The tileset came from itch.io without a license file. Check the pack's terms on 
 
 The player can be an ogre, goblin, elemental, zombie, skeleton, werewolf or magician, chosen with the **Character** button in the top-left corner. The choice is kept in the browser (`localStorage`, key `isogame.character`) and takes effect right away, where the player stands. The red ogre is the default.
 
-The sprite sheets are in `art/<character>/<character>.png`, from [Isometric Hero and Creatures](https://opengameart.org/content/isometric-hero-and-creatures) by Clint Bellanger (CC BY 3.0). Each is an 8×8 grid of 256-pixel frames: one row per direction (from the top: 6, 2, 10, 8, 9, 1, 5, 4) and one column per frame (walk 0–3, attack 0–2, knocked down). The game loads only the chosen character's sheet and cuts it into frames when it starts (`src/sprites/CharacterSprites.tsx`); the picker shows the same sheets, cut with CSS. Characters are drawn bigger than their frames (`scale` in `CHARACTERS`): the ogre at 1.5 times, the goblin, which is drawn smallest in its frames, at three times, and the others at twice. They're enlarged around their feet, so they stay on their tile. The picker's portraits are instead zoomed to fill their boxes, using where each character is in its frame (`figure`).
+The sprite sheets are in `art/<character>/<character>.png`, from [Isometric Hero and Creatures](https://opengameart.org/content/isometric-hero-and-creatures) by Clint Bellanger (CC BY 3.0). Each is an 8×8 grid of 256-pixel frames: one row per direction (from the top: 6, 2, 10, 8, 9, 1, 5, 4) and one column per frame (walk 0–3, attack 0–2, knocked down). The game loads only the chosen character's sheet and cuts it into frames once it has loaded (`src/sprites/CharacterSprites.tsx`); the picker shows the same sheets, cut with CSS. Characters are drawn bigger than their frames (`scale` in `CHARACTERS`): the ogre at 1.5 times, the goblin, which is drawn smallest in its frames, at three times, and the others at twice. They're enlarged around their feet, so they stay on their tile. The picker's portraits are instead zoomed to fill their boxes, using where each character is in its frame (`figure`).
 
 The ogre, goblin, elemental and zombie also come in red, yellow and blue: `art/<character>/<character>_<colour>.png`. These were made from the originals by shifting only the green tones, so clubs, boots and clothes keep their colours. Each sheet's own green is turned to the same red, yellow and blue as the ogre's. A sheet that's added to `art/` this way shows up as a colour in the picker. To add a character, add its folder to the list in `CHARACTERS` and to the `import.meta.glob` pattern in the same file.
 
@@ -196,22 +204,22 @@ The male hero sheets and the slime in `art/` aren't used: the heroes are layers 
 
 ```
 src/
-  components/   React components: canvas layers and the on-screen arrow pad
+  components/   React components: canvas layers, the on-screen arrow pad and the character picker
   input/        Input state shared between the input handlers and the game loop
   model/        Grid geometry, tiles and directions
-  world/        Tileset legends, maps, rooms, map loading and collision
+  world/        Tileset legends, maps, rooms, map loading, image loading and collision
   world/maps/   The rooms, and world.tsx, which places them
-  sprites/      Sprite file naming
+  sprites/      The playable characters: their sheets, colours, frames and scale
   effects/      Highlights that make the player stand out (shadow, contour)
-  resources/    Images and the arrow pad's button layout
+  resources/    The arrow pad's button layout, and old images that aren't used
 public/         Files served as they are: icons and the terrain tiles
-art/            Source art that isn't served: the original ogre sheet and the whole tileset
+art/            Character sprite sheets (bundled by Vite when used), and the whole tileset as one image
+doc/            Screenshots for this README
 wrangler.jsonc  Cloudflare deploy settings
 ```
 
 ## Ideas for later
 
-- Attack animation for the action key (needs sprites)
-- Something to do in the rooms: things to collect, or creatures to avoid
+- Something to do in the rooms: things to collect, or creatures to avoid (or hit with the club)
 - Map editing: clicking tiles to place things
 - Sharper rendering on high-resolution screens (scale canvases by `devicePixelRatio`)

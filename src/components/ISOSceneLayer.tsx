@@ -75,6 +75,14 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
         let attackTime: number | null = null; // seconds into the current swing; null when not swinging
         let velocity = { row: 0, column: 0 }; // tiles per second; only carries over between frames on ice
         let playerImg = ogreSprites[standingFrame(facing)];
+        // Switch the ogre to a frame, but only to one that has loaded: if a frame is missing, the
+        // ogre keeps showing the last good one instead of vanishing for a moment.
+        const show = (name: string) => {
+            const img = ogreSprites[name];
+            if (isDrawable(img)) {
+                playerImg = img;
+            }
+        };
         const start = map.start ?? { row: 0, column: 0 };
         const playerTile = new ISOTile(start.row, start.column, Color.WHITE);
         const player: SceneObject = {
@@ -161,7 +169,7 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
             if (fade?.phase === "out") {
                 // Hold still while the room fades out, so the ogre can't turn back mid-switch.
                 walkTime = dir ? walkTime + dt : 0;
-                playerImg = ogreSprites[dir ? walkFrame(facing, Math.floor(walkTime / WALK_FRAME_SECONDS)) : standingFrame(facing)] ?? playerImg;
+                show(dir ? walkFrame(facing, Math.floor(walkTime / WALK_FRAME_SECONDS)) : standingFrame(facing));
                 return;
             }
             if (attackTime !== null) {
@@ -172,7 +180,7 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
                 if (step) {
                     velocity = { row: 0, column: 0 };
                     walkTime = 0;
-                    playerImg = ogreSprites[attackFrame(facing, step.frame)] ?? playerImg;
+                    show(attackFrame(facing, step.frame));
                     return;
                 }
                 attackTime = null; // the swing is over: walk or stand as usual
@@ -216,10 +224,10 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
             const moved = Math.hypot(movedRow, movedColumn) > 1e-6;
             if (dir && moved) {
                 walkTime += dt;
-                playerImg = ogreSprites[walkFrame(facing, Math.floor(walkTime / WALK_FRAME_SECONDS))] ?? playerImg;
+                show(walkFrame(facing, Math.floor(walkTime / WALK_FRAME_SECONDS)));
             } else {
                 walkTime = 0;
-                playerImg = ogreSprites[standingFrame(facing)] ?? playerImg;
+                show(standingFrame(facing));
             }
         };
 

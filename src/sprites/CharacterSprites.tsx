@@ -1,3 +1,5 @@
+import { loadImage } from '../world/TileImages';
+
 // Sprite file names for a character facing a direction (see model/Direction), and its colours.
 
 export const WALK_FRAMES = 4;
@@ -42,15 +44,16 @@ Object.entries(import.meta.glob<string>("../resources/images/tiles/ogre/**/*.png
         }
     });
 
-/** Starts loading one colour's frames. The promise resolves once they've all loaded (or failed to). */
+/**
+ * Starts loading one colour's frames. The promise resolves once every frame has loaded and been
+ * decoded, or been given up on after retries.
+ */
 export function loadOgreSprites(colour: OgreColour): { sprites: Record<string, HTMLImageElement>, ready: Promise<void> } {
     const sprites: Record<string, HTMLImageElement> = {};
     const loads = Object.entries(urls[colour]).map(([name, url]) => {
         const img = new Image();
-        const loaded = new Promise<void>(resolve => { img.onload = img.onerror = () => resolve(); });
-        img.src = url;
         sprites[name] = img;
-        return loaded;
+        return loadImage(img, url);
     });
     return { sprites, ready: Promise.all(loads).then(() => undefined) };
 }

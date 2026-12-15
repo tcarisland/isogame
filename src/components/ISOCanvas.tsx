@@ -1,10 +1,10 @@
 import React from 'react';
 import ISOSceneLayer from './ISOSceneLayer';
-import GameMap from '../world/GameMap';
+import World from '../world/World';
 import ISOBackgroundLayer from './ISOBackgroundLayer';
 
 export interface ISOCanvasProps {
-    map: GameMap,
+    world: World,
     canvasRef: any,
     rows: number,
     columns: number,
@@ -27,7 +27,7 @@ class ISOCanvas extends React.Component<ISOCanvasProps> {
         return(
             <div className={"isoCanvasWrapper"}>
                 <ISOBackgroundLayer
-                    map= { this.props.map }
+                    world= { this.props.world }
                     canvasRef= { React.createRef() }
                     width=  { this.getWorldWidth() }
                     height= { this.getCanvasHeight() }
@@ -37,7 +37,7 @@ class ISOCanvas extends React.Component<ISOCanvasProps> {
                     columns= { this.props.columns }>
                 </ISOBackgroundLayer>
                 <ISOSceneLayer
-                    map= { this.props.map }
+                    world= { this.props.world }
                     canvasRef= { React.createRef() }
                     width=  { this.getWorldWidth() }
                     height= { this.getCanvasHeight() }

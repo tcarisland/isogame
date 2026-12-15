@@ -9,6 +9,7 @@ import input from '../input/InputState';
 import { moveWithCollision } from '../world/Collision';
 import { SPARKLE_TILES, THING_TOP, cellHash } from '../world/Tiles';
 import { isDrawable, loadTiles, tileImage } from '../world/TileImages';
+import GameMap, { Side } from '../world/GameMap';
 
 function loadImage(url: string): HTMLImageElement {
     const img = new Image();
@@ -38,6 +39,10 @@ const WALK_FRAME_SECONDS = 0.12;
 const SPARKLE_FRAME_SECONDS = 0.2;
 // One water cell in this many sparkles.
 const SPARKLE_EVERY = 3;
+// How long fading out of one room, and into the next, each take, in seconds.
+const FADE_SECONDS = 0.3;
+// What the screen fades to: the page background (.App-header in App.css).
+const FADE_COLOUR = "#282c34";
 // Longest time step the loop simulates at once, in seconds. After a stall (or a background tab)
 // the game picks up where it was instead of jumping ahead, and can't skip through walls.
 const MAX_STEP_SECONDS = 0.05;
@@ -61,10 +66,11 @@ function depthOrder(a: SceneObject, b: SceneObject): number {
  */
 class ISOSceneLayer extends React.Component<ISOLayerProps> {
     // One per mount, so a loop left over from an earlier mount knows to stop.
-    private running?: { stopped: boolean, frameId: number };
+    private running?: { stopped: boolean, frameId: number, stopListening: () => void };
 
     componentDidMount() {
-        const map = this.props.map;
+        const world = this.props.world;
+        let map = world.current.map;
         const width = this.props.width;
         const height = this.props.height;
         const ctx: CanvasRenderingContext2D | null = this.props.canvasRef.current.getContext("2d");
@@ -74,7 +80,8 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
         let walkTime = 0;   // seconds spent walking without stopping, drives the walk cycle
         let velocity = { row: 0, column: 0 }; // tiles per second; only carries over between frames on ice
         let playerImg = ogreSprites[standingFrame(facing)];
-        const playerTile = new ISOTile(map.start.row, map.start.column, Color.WHITE);
+        const start = map.start ?? { row: 0, column: 0 };
+        const playerTile = new ISOTile(start.row, start.column, Color.WHITE);
         const player: SceneObject = {
             get row() { return playerTile.row; },
             get column() { return playerTile.column; },
@@ -86,7 +93,8 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
             },
         };
 
-        const things: SceneObject[] = map.allThings().map(thing => {
+        // The current room's walls and props, and its sparkling water cells.
+        const thingsOf = (map: GameMap): SceneObject[] => map.allThings().map(thing => {
             const tile = new ISOTile(thing.row, thing.column, Color.WHITE);
             const img = tileImage(thing.tile);
             return {
@@ -102,13 +110,26 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
         });
 
         // Water cells that sparkle, each starting at its own point in the animation.
-        const sparkles: { tile: ISOTile, phase: number, surfaceTop: number }[] = [];
-        map.ground.forEach((cells, row) => cells.forEach((cell, column) => {
+        const sparklesOf = (map: GameMap) => {
+            const sparkles: { tile: ISOTile, phase: number, surfaceTop: number }[] = [];
+            map.ground.forEach((cells, row) => cells.forEach((cell, column) => {
             const hash = cellHash(row, column);
             if (cell.type.water && hash % SPARKLE_EVERY === 0) {
                 sparkles.push({ tile: new ISOTile(row, column), phase: hash % SPARKLE_TILES.length, surfaceTop: cell.type.surfaceTop });
             }
         }));
+            return sparkles;
+        };
+        let things = thingsOf(map);
+        let sparkles = sparklesOf(map);
+        const stopListening = world.onRoomChange(room => {
+            map = room.map;
+            things = thingsOf(map);
+            sparkles = sparklesOf(map);
+        });
+
+        // Walking out through an opening: fade out, switch rooms, fade in. The game starts with a fade in.
+        let fade: { phase: "out" | "in", time: number, side?: Side } | null = { phase: "in", time: 0 };
 
         // Advance the game by dt seconds, using what the player is pressing right now.
         const update = function(dt: number) {
@@ -118,6 +139,27 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
             const dir = input.direction;
             if (dir) {
                 facing = dir;
+            }
+
+            if (fade) {
+                fade.time += dt;
+                if (fade.phase === "out" && fade.time >= FADE_SECONDS) {
+                    // Fully faded out: switch rooms; the position carries across the edge.
+                    const moved = world.enter(fade.side!, { row: playerTile.row, column: playerTile.column });
+                    if (moved) {
+                        playerTile.row = moved.row;
+                        playerTile.column = moved.column;
+                    }
+                    fade = { phase: "in", time: 0 };
+                } else if (fade.phase === "in" && fade.time >= FADE_SECONDS) {
+                    fade = null;
+                }
+            }
+            if (fade?.phase === "out") {
+                // Hold still while the room fades out, so the ogre can't turn back mid-switch.
+                walkTime = dir ? walkTime + dt : 0;
+                playerImg = ogreSprites[dir ? walkFrame(facing, Math.floor(walkTime / WALK_FRAME_SECONDS)) : standingFrame(facing)] ?? playerImg;
+                return;
             }
             const ground = map.groundAt(playerTile.row + 0.5, playerTile.column + 0.5);
             const speed = SPEED * (ground?.speed ?? 1);
@@ -149,6 +191,12 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
                 velocity = { row: movedRow / dt, column: movedColumn / dt };
             }
 
+            // The ogre's centre has crossed the edge through an opening: leave the room.
+            const leaving = map.sideLeftBy(playerTile.row + 0.5, playerTile.column + 0.5);
+            if (leaving && !fade) {
+                fade = { phase: "out", time: 0, side: leaving };
+            }
+
             const moved = Math.hypot(movedRow, movedColumn) > 1e-6;
             if (dir && moved) {
                 walkTime += dt;
@@ -175,9 +223,17 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
                 }
             });
             [...things, player].sort(depthOrder).forEach(object => object.draw(ctx));
+            if (fade) {
+                // This canvas lies over the ground canvas, so covering it covers the whole room.
+                const progress = Math.min(1, fade.time / FADE_SECONDS);
+                ctx.globalAlpha = fade.phase === "out" ? progress : 1 - progress;
+                ctx.fillStyle = FADE_COLOUR;
+                ctx.fillRect(0, 0, width, height);
+                ctx.globalAlpha = 1;
+            }
         };
 
-        const running = { stopped: false, frameId: 0 };
+        const running = { stopped: false, frameId: 0, stopListening };
         this.running = running;
         let last: number | undefined;
         const frame = function(now: number) {
@@ -190,7 +246,7 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
             draw(now);
             running.frameId = requestAnimationFrame(frame);
         };
-        Promise.all([ogreReady, loadTiles([...map.tilesUsed(), ...SPARKLE_TILES])]).then(() => {
+        Promise.all([ogreReady, loadTiles([...world.tilesUsed(), ...SPARKLE_TILES])]).then(() => {
             if (!running.stopped) {
                 running.frameId = requestAnimationFrame(frame);
             }
@@ -200,6 +256,7 @@ class ISOSceneLayer extends React.Component<ISOLayerProps> {
         if (this.running) {
             this.running.stopped = true;
             cancelAnimationFrame(this.running.frameId);
+            this.running.stopListening();
         }
     }
     render() {

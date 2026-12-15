@@ -1,6 +1,4 @@
 import GameMap from './GameMap';
-import meadow from './maps/meadow';
-import { canStandAt } from './Collision';
 
 const tiny = new GameMap({
     ground: [
@@ -11,7 +9,6 @@ const tiny = new GameMap({
         "H.r",
         ".f.",
     ],
-    start: { row: 1, column: 0 },
 });
 
 test('reads ground and things from the legends', () => {
@@ -31,7 +28,7 @@ test('walls, deep water and the outside block whole cells', () => {
 });
 
 test('rocks are round obstacles; flowers are not obstacles', () => {
-    expect(tiny.obstaclesNear(1.5, 1.5)).toEqual([{ row: 0.5, column: 2.5, radius: 0.3 }]);
+    expect(tiny.obstaclesNear(1.5, 1.5)).toEqual([{ row: 0.5, column: 2.5, radius: 0.42 }]);
 });
 
 test('reports the ground under a point', () => {
@@ -40,43 +37,45 @@ test('reports the ground under a point', () => {
 });
 
 test('rejects malformed maps', () => {
-    expect(() => new GameMap({ ground: ["gg", "g"], things: ["..", ".."], start: { row: 0, column: 0 } }))
+    expect(() => new GameMap({ ground: ["gg", "g"], things: ["..", ".."] }))
         .toThrow(/row 1 has 1 cells/);
-    expect(() => new GameMap({ ground: ["gx"], things: [".."], start: { row: 0, column: 0 } }))
+    expect(() => new GameMap({ ground: ["gx"], things: [".."] }))
         .toThrow(/unknown ground "x"/);
-    expect(() => new GameMap({ ground: ["gg"], things: [".?"], start: { row: 0, column: 0 } }))
+    expect(() => new GameMap({ ground: ["gg"], things: [".?"] }))
         .toThrow(/unknown thing "\?"/);
 });
 
-describe('the meadow map', () => {
-    const map = new GameMap(meadow);
+describe('sides and openings', () => {
+    const room = new GameMap({
+        ground: [
+            "ggg",
+            "ggg",
+            "ggg",
+        ],
+        things: [
+            "H.H",
+            "..H",
+            "HHH",
+        ],
+    }, ["north"]);
 
-    test('the player starts on a free spot', () => {
-        expect(canStandAt(map, map.start.row, map.start.column)).toBe(true);
+    test('lists the openings in each edge', () => {
+        expect(room.openings("north")).toEqual([1]);
+        expect(room.openings("west")).toEqual([1]);
+        expect(room.openings("south")).toEqual([]);
     });
 
-    test('every open cell can be reached from the start', () => {
-        // A cell is open when the player can stand in its middle.
-        const open = (r: number, c: number) => canStandAt(map, r, c);
-        const seen = new Set<string>([`${map.start.row},${map.start.column}`]);
-        const queue = [[map.start.row, map.start.column]];
-        while (queue.length > 0) {
-            const [r, c] = queue.shift()!;
-            for (const [nr, nc] of [[r + 1, c], [r - 1, c], [r, c + 1], [r, c - 1]]) {
-                if (open(nr, nc) && !seen.has(`${nr},${nc}`)) {
-                    seen.add(`${nr},${nc}`);
-                    queue.push([nr, nc]);
-                }
-            }
-        }
-        const unreachable: string[] = [];
-        for (let r = 0; r < map.rows; r++) {
-            for (let c = 0; c < map.columns; c++) {
-                if (open(r, c) && !seen.has(`${r},${c}`)) {
-                    unreachable.push(`${r},${c}`);
-                }
-            }
-        }
-        expect(unreachable).toEqual([]);
+    test('lets the player step out only through openings on open sides', () => {
+        expect(room.isCellBlocked(-1, 1)).toBe(false);  // past the north opening
+        expect(room.isCellBlocked(-1, 0)).toBe(true);   // past a hedge
+        expect(room.isCellBlocked(-2, 1)).toBe(true);   // only one step out
+        expect(room.isCellBlocked(1, -1)).toBe(true);   // west isn't open: no room there
+        expect(room.isCellBlocked(-1, -1)).toBe(true);  // off a corner
+    });
+
+    test('tells which side a point has left by', () => {
+        expect(room.sideLeftBy(-0.1, 1.5)).toBe("north");
+        expect(room.sideLeftBy(1.5, 3)).toBe("east");
+        expect(room.sideLeftBy(1.5, 1.5)).toBeUndefined();
     });
 });

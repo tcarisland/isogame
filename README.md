@@ -9,11 +9,11 @@ Currently the app is deployed here for demonstration and testing: https://tcaris
 
 ## What it does
 
-An ogre walks around a 13×13 isometric meadow, drawn on HTML canvases with TypeScript and React: a hedge border, a dirt path, a pond, a frozen pond, a mud patch and a small stone ruin.
+An ogre explores nine connected rooms, drawn isometrically on HTML canvases with TypeScript and React: a meadow, a flower garden, a quarry, ruins, a lake with an island, a frozen lake, a marsh, a forest and a river with a ford. It walks between them through openings in the hedges, with a fade out and in.
 
 - Smooth movement in 8 directions with a walk animation, and a standing pose when idle
 - Collision with walls, deep water and the map edge; the ogre slides along walls and eases into one-tile corridors
-- Rocks, logs and stumps are round obstacles that the ogre glides around; flowers and small bushes can be walked through
+- Rocks, logs and stumps are round obstacles that the ogre glides around; flowers can be walked through
 - Shallow water and mud slow the ogre down; ice is slippery
 - Walls, props and the ogre are depth-sorted, so the ogre appears in front of or behind things correctly
 - Animated sparkles on water
@@ -65,7 +65,7 @@ The build uses relative paths (`base: './'` in `vite.config.ts`), so the site wo
 
 `ISOCanvas` stacks two canvases:
 
-- `ISOBackgroundLayer`: the map's ground, drawn once.
+- `ISOBackgroundLayer`: the current room's ground, drawn when the room changes.
 - `ISOSceneLayer`: everything standing on the ground (walls, props, the ogre) and the water sparkles, redrawn every frame by the game loop.
 
 Walls, props and characters share one canvas so they can be drawn back to front: anything with a larger `row + column` is nearer the viewer and is drawn later.
@@ -93,9 +93,30 @@ A direction is 4 bits, used by the arrow pad and the sprite file names (`src/mod
 
 For example, `10` (`1010`) is up on screen and `5` (`0101`) is down.
 
+### Rooms
+
+The world is made of rooms, each a 13×13 map, placed on a grid of chunks in `src/world/maps/world.tsx`:
+
+```
+         garden
+meadow   quarry   ruins
+lake     frozen lake
+marsh    forest   river
+```
+
+Not every room joins all its neighbours, and the garden, ruins and river are dead ends.
+
+Rooms next to each other on the grid are neighbours: chunk row + 1 is the room to the south (down-left on screen), chunk column + 1 the room to the east (down-right on screen).
+
+- **Openings:** a gap in a room's border, an edge cell that isn't blocked. It must line up with a gap in the same place on the neighbour's opposite edge.
+- **Checks:** `World` checks this when it loads. It throws an error for openings that don't line up or lead to no room, and for rooms of different sizes.
+- **Walking between rooms:** when the ogre's centre crosses the edge through an opening, the room fades out, the ogre moves into the neighbour at the same place along the edge, and the new room fades in (`FADE_SECONDS` in `ISOSceneLayer`). It keeps its momentum, so a slide on ice carries on.
+
+To add a room, write a map file next to the others and add it to `world.tsx` with a free chunk position, then open matching gaps in it and its neighbours.
+
 ### Maps
 
-A map is text, one character per cell, in two layers of the same size. The current map is `src/world/maps/meadow.tsx`:
+A map is text, one character per cell, in two layers of the same size, for example `src/world/maps/meadow.tsx`:
 
 - `ground`: what each cell is made of.
 - `things`: what stands on it, `.` for nothing.
@@ -103,14 +124,14 @@ A map is text, one character per cell, in two layers of the same size. The curre
 | Ground | | Things | |
 | --- | --- | --- | --- |
 | `g` | grass | `H` | hedge (wall) |
-| `d` | dirt path | `S` | stone wall |
+| `d` | dirt | `S` | stone wall |
 | `m` | mud (slow) | `f` | flowers (walk-through) |
-| `w` | shallow water (slow) | `b` | small bush (walk-through) |
-| `W` | deep water (blocks) | `r` `R` `G` | small rock, boulder, grey rock |
+| `w` | shallow water (slow) | `r` | boulder |
+| `W` | deep water (blocks) | `G` | grey rock |
 | `i` | ice (slippery) | `l` `t` | log, stump |
 | | | `o` | rock in water |
 
-The legends, with each type's tiles, speed and collision size, are `GROUND` and `THINGS` in `src/world/Tiles.tsx`. Each cell picks one of its type's tiles at random, always the same one for the same cell. `GameMap` reads the text and reports a clear error for an unknown character or a row of the wrong length. A test checks that every open cell of the meadow can be reached from the start, so a map edit that walls off an area fails `npm test`.
+The legends, with each type's tiles, speed and collision size, are `GROUND` and `THINGS` in `src/world/Tiles.tsx`. Each type lists a main tile first, then alternatives. Most cells use the main tile; a small share (`VARIETY`, 15%) use an alternative, so rooms look calm but not repetitive. A cell always gets the same tile. `GameMap` reads the text and reports a clear error for an unknown character or a row of the wrong length. Tests load the real world and check that every room can be reached from the start, and that every open cell of every room can be reached from its openings, so a map edit that walls off an area fails `npm test`.
 
 ### Collision
 
@@ -156,7 +177,8 @@ src/
   components/   React components: canvas layers and the on-screen arrow pad
   input/        Input state shared between the input handlers and the game loop
   model/        Grid geometry, tiles and directions
-  world/        Tileset legends, maps, map loading and collision
+  world/        Tileset legends, maps, rooms, map loading and collision
+  world/maps/   The rooms, and world.tsx, which places them
   sprites/      Sprite file naming
   resources/    Images and the arrow pad's button layout
 ```
@@ -164,6 +186,6 @@ src/
 ## Ideas for later
 
 - Attack animation for the action key (needs sprites)
-- More maps, and moving between them through gaps in the hedge
+- Something to do in the rooms: things to collect, or creatures to avoid
 - Map editing: clicking tiles to place things
 - Sharper rendering on high-resolution screens (scale canvases by `devicePixelRatio`)
